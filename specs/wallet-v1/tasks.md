@@ -19,8 +19,8 @@
 ## Command line
 
 - [x] settings-and-vault: `singular.json`, the wallet settings file, the age vault, passphrase without echo
-- [ ] balance-command
-- [ ] merge-transaction
+- [x] balance-command
+- [x] merge-transaction
 - [x] pay-command: link, signature check before building, evaluation, submission
 
 ## Preprod acceptance
