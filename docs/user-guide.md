@@ -218,8 +218,10 @@ the text of that output.
 A refusal that comes after a transaction was handed over names each one by its id and says how far it is known to have got: a merge
 that was confirmed, a merge not yet known to be confirmed, a payment that may still confirm. When the provider's answer was lost, or
 named another transaction, the sentence is that the outcome of that transaction is unknown, and where to check it. In every such
-case look the transaction up, or run `sckw balance`, before approving again: a transaction that was handed over is never reported as
-unsent.
+case, before approving again, check the transaction id the program printed at the explorer link it printed. Approve again only when that
+transaction is shown as failed, or as absent after its validity window has passed, or when `sckw balance` shows the spent output still at
+the address: `sckw balance` lists the current outputs and cannot look a transaction up by its id. A transaction that was handed over is
+never reported as unsent.
 
 ## When it refuses
 
@@ -238,8 +240,8 @@ command's help. The ones you will meet:
 | the signature does not verify under the identity's current key                    | the wallet app signed with another key or another identity. A merge that came before it is confirmed and stays; no payment was built or sent. Run the command again with the identity's own wallet app: it finds one output, merges nothing, and asks again |
 | the wallet app did not sign within N seconds                                      | run the command again, or raise `--timeout`                                                                                                                                                                                                                 |
 | the merge M was confirmed; no payment was submitted                               | the merge is done and stays; run the command again                                                                                                                                                                                                          |
-| the outcome of the merge or payment P is unknown                                  | check P at the explorer link given, or with `sckw balance`, before approving again                                                                                                                                                                          |
-| the payment P was submitted and may still confirm                                 | look it up on the explorer or with `sckw balance` before paying again                                                                                                                                                                                       |
+| the outcome of the merge or payment P is unknown                                  | check P at the explorer link given; approve again only when it is shown as failed or absent after its validity window, or `sckw balance` still shows the spent output                                                                                       |
+| the payment P was submitted and may still confirm                                 | check P at the explorer link given; approve again only when it is shown as failed or absent after its validity window, or `sckw balance` still shows the spent output                                                                                       |
 
 ## The program's own help
 
