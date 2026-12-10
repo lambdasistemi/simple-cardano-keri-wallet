@@ -11,6 +11,8 @@ pub type TextVector {
   network: Int,
   spent: OutputReference,
   payment_address: Address,
+  payment_bytes: ByteArray,
+  payment_text: ByteArray,
   payment_lovelace: Int,
   change: Option<Int>,
   text: ByteArray,

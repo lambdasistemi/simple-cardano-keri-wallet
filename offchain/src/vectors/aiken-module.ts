@@ -87,6 +87,8 @@ const textVector = (v: Json): string => {
       network: ${number(v, "network")},
       spent: ${outputReference(field(v, "spent"))},
       payment_address: ${address(fromHex(text(payment, "addressBytes")))},
+      payment_bytes: ${bytes(text(payment, "addressBytes"))},
+      payment_text: ${JSON.stringify(text(payment, "address"))},
       payment_lovelace: ${text(payment, "lovelace")},
       change: ${option(typeof change === "string" ? change : null)},
       text: ${bytes(text(v, "textHex"))},
@@ -185,6 +187,14 @@ use sckw/vector_types.{AddressVector, LiveCheckpoint, RedeemerVector, TextVector
 
 pub fn signer() -> ByteArray {
   ${bytes(text(field(i.signedText, "signer"), "publicKey"))}
+}
+
+pub fn signer_text() -> ByteArray {
+  ${JSON.stringify(text(field(i.signedText, "signer"), "cesr"))}
+}
+
+pub fn other_signer_text() -> ByteArray {
+  ${JSON.stringify(text(field(i.signedText, "otherSigner"), "cesr"))}
 }
 
 pub fn other_signer() -> ByteArray {

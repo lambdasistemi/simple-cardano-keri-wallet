@@ -22,6 +22,14 @@ let
     "consumer_checkpoint_datum"
     "consumer_identity_bytes"
     "base64url"
+    # The release's published vectors and what they run on: the corpus of consumer rows, the identity vectors
+    # and the datum vectors, each with the module that checks it.
+    "consumer_table_interpretation"
+    "consumer_corpus_vectors"
+    "consumer_identity_check"
+    "consumer_identity_vectors"
+    "consumer_checkpoint_datum_check"
+    "consumer_checkpoint_datum_vectors"
   ];
 
   stdlib = pkgs.fetchFromGitHub {
@@ -63,6 +71,40 @@ let
           "cp ${cardano-keri}/onchain/lib/cardano_keri/${module}.ak $out/lib/cardano_keri/${module}.ak"
         ) pinnedModules}
         cp ${vectorsModule} $out/lib/sckw/vectors.ak
+
+        # One conformance test per row of the release's corpus, the rows read out of the corpus module
+        # itself: a row added by a later release is tested without anyone editing a list.
+        corpus=$out/lib/cardano_keri/consumer_corpus_vectors.ak
+        rows=$(sed -n 's/^pub fn row_\([a-z0-9_]*\)().*/\1/p' "$corpus")
+        row_count=$(printf '%s\n' "$rows" | grep -c .)
+        test_count=$(grep -c '^test ' "$corpus")
+        if [ "$row_count" -lt 30 ] || [ "$row_count" -ne "$test_count" ]; then
+          echo "the corpus module has $row_count rows and $test_count tests" >&2
+          exit 1
+        fi
+        {
+          echo '//// GENERATED from the rows of the pinned release corpus. DO NOT EDIT.'
+          echo '//// Each row runs through the wallet filter; the rows whose tables are incomplete must fail as the release says.'
+          echo
+          echo 'use cardano_keri/consumer_corpus_vectors as corpus'
+          echo 'use sckw/conformance.{conforms, wallet_verdict}'
+          for row in $rows; do
+            echo
+            case "$row" in
+              table_*)
+                echo "test corpus_$row() fail {"
+                echo "  expect _verdict: Bool = wallet_verdict(corpus.row_$row())"
+                echo "  True"
+                echo "}"
+                ;;
+              *)
+                echo "test corpus_$row() {"
+                echo "  conforms(\"$row\", corpus.row_$row())"
+                echo "}"
+                ;;
+            esac
+          done
+        } > $out/lib/sckw/corpus_tests.ak
         cat > $out/build/packages/packages.toml <<'EOF'
         [[packages]]
         name = "aiken-lang/stdlib"
