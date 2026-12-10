@@ -1,0 +1,89 @@
+import { createHash } from "node:crypto";
+
+/** One request to the chain provider: a method, a path under the provider's base address, and an optional body. */
+export type ProviderRequest = {
+  method: "GET" | "POST";
+  path: string;
+  /** JSON sent as the body, or the hexadecimal of a binary body when `binary` is set. */
+  body?: unknown;
+  binary?: boolean;
+};
+
+export type ProviderResponse = { status: number; body: unknown };
+
+/** The only door to the chain: every read, evaluation and submission goes through one of these. */
+export type Transport = (request: ProviderRequest) => Promise<ProviderResponse>;
+
+/** A transport over HTTP to a Koios base address. */
+export const httpTransport =
+  (base: string): Transport =>
+  async ({ method, path, body, binary }) => {
+    const url = base.replace(/\/+$/, "") + path;
+    const init: RequestInit = { method, headers: {} };
+    if (body !== undefined) {
+      if (binary) {
+        init.body = Buffer.from(String(body), "hex");
+        init.headers = { "content-type": "application/cbor" };
+      } else {
+        init.body = JSON.stringify(body);
+        init.headers = { "content-type": "application/json" };
+      }
+    }
+    const response = await fetch(url, init);
+    const text = await response.text();
+    let parsed: unknown = text;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      /* a plain-text answer stays text */
+    }
+    return { status: response.status, body: parsed };
+  };
+
+export type Recording = {
+  version: 1;
+  network: string;
+  entries: { request: ProviderRequest; response: ProviderResponse }[];
+};
+
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)),
+        )
+      : v,
+  );
+
+/** What identifies a request in a recording: its method, path and body, with object keys in order. */
+export const requestKey = (request: ProviderRequest): string =>
+  createHash("sha256")
+    .update(
+      canonical([
+        request.method,
+        request.path,
+        request.body ?? null,
+        request.binary ?? false,
+      ]),
+    )
+    .digest("hex");
+
+/** A transport that answers from a recording and says plainly what it was never shown. */
+export const replayTransport = (
+  recording: Recording,
+  seen?: ProviderRequest[],
+): Transport => {
+  const answers = new Map(
+    recording.entries.map((e) => [requestKey(e.request), e.response]),
+  );
+  return async (request) => {
+    seen?.push(request);
+    const answer = answers.get(requestKey(request));
+    if (answer === undefined)
+      return {
+        status: 599,
+        body: `not recorded: ${request.method} ${request.path}`,
+      };
+    return answer;
+  };
+};

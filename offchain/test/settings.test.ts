@@ -1,0 +1,267 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { replayServer } from "./support/replay-server.js";
+import {
+  fixturePassphrase,
+  fixtureVaultPath,
+  recording,
+} from "./support/world.js";
+import { folder, sckw, walletFile } from "./support/cli.js";
+
+const lines = (text: string): string[] =>
+  text.split("\n").filter((l) => l !== "");
+
+test("a missing chain address is refused in one line naming the flag, the variable and the key", async () => {
+  const dir = folder({ "sckw.json": walletFile() });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  assert.equal(run.stdout, "");
+  const refusal = lines(run.stderr);
+  assert.equal(refusal.length, 1, run.stderr);
+  assert.match(refusal[0]!, /--koios-url/);
+  assert.match(refusal[0]!, /SINGULAR_KOIOS_URL/);
+  assert.match(refusal[0]!, /"koios-url"/);
+  assert.match(refusal[0]!, /singular\.json/);
+});
+
+test("a missing network is refused in one line naming the flag, the variable and the key", async () => {
+  const dir = folder({
+    "singular.json": { "koios-url": "http://127.0.0.1:9" },
+    "sckw.json": walletFile(),
+  });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  const refusal = lines(run.stderr);
+  assert.equal(refusal.length, 1, run.stderr);
+  assert.match(refusal[0]!, /--network-magic/);
+  assert.match(refusal[0]!, /SINGULAR_NETWORK_MAGIC/);
+  assert.match(refusal[0]!, /"network-magic"/);
+});
+
+test("missing wallet settings are refused in one line naming the flag, the variable and the file", async () => {
+  const dir = folder({
+    "singular.json": { "koios-url": "http://127.0.0.1:9", "network-magic": 1 },
+  });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  const refusal = lines(run.stderr);
+  assert.equal(refusal.length, 1, run.stderr);
+  assert.match(refusal[0]!, /--wallet/);
+  assert.match(refusal[0]!, /SCKW_WALLET/);
+  assert.match(refusal[0]!, /sckw\.json/);
+});
+
+test("a wallet setting that is absent from the wallet file is refused naming its key", async () => {
+  const { identifier: _identifier, ...without } = walletFile() as Record<
+    string,
+    unknown
+  >;
+  const dir = folder({
+    "singular.json": { "koios-url": "http://127.0.0.1:9", "network-magic": 1 },
+    "sckw.json": without,
+  });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /"identifier"/);
+  assert.match(run.stderr, /sckw\.json/);
+});
+
+test("keys of singular.json that sckw does not read are ignored, and the chain is asked", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": server.url,
+        "network-magic": 1,
+        blueprint: "contracts/plutus.json",
+        "state-token": "POLICY.NAME",
+        "state-dir": "reg",
+        registry: "somewhere",
+      },
+      "sckw.json": walletFile(),
+    });
+    const run = await sckw(["balance"], { cwd: dir });
+    assert.equal(run.status, 0, run.stderr);
+    assert.ok(server.requests.length > 0, "the chain was never asked");
+  } finally {
+    await server.close();
+  }
+});
+
+test("a flag beats the variable, and the variable beats the file", async () => {
+  const flagged = await replayServer(recording);
+  const variable = await replayServer(recording);
+  const filed = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": { "koios-url": filed.url, "network-magic": 1 },
+      "sckw.json": walletFile(),
+    });
+    const byFlag = await sckw(["balance", "--koios-url", flagged.url], {
+      cwd: dir,
+      env: { SINGULAR_KOIOS_URL: variable.url },
+    });
+    assert.equal(byFlag.status, 0, byFlag.stderr);
+    const byVariable = await sckw(["balance"], {
+      cwd: dir,
+      env: { SINGULAR_KOIOS_URL: variable.url },
+    });
+    assert.equal(byVariable.status, 0, byVariable.stderr);
+    const byFile = await sckw(["balance"], { cwd: dir });
+    assert.equal(byFile.status, 0, byFile.stderr);
+    assert.deepEqual(
+      [flagged, variable, filed].map((s) => s.requests.length > 0),
+      [true, true, true],
+    );
+    // each run asked exactly one provider: the three servers were asked the same number of times
+    assert.equal(flagged.requests.length, variable.requests.length);
+    assert.equal(variable.requests.length, filed.requests.length);
+  } finally {
+    await Promise.all([flagged.close(), variable.close(), filed.close()]);
+  }
+});
+
+test("a settings file that names a passphrase is refused, and the passphrase is not echoed", async () => {
+  const dir = folder({
+    "singular.json": {
+      "koios-url": "http://127.0.0.1:9",
+      "network-magic": 1,
+      vault: fixtureVaultPath,
+      passphrase: "do-not-print-this",
+    },
+    "sckw.json": walletFile(),
+  });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /passphrase/);
+  assert.doesNotMatch(run.stdout + run.stderr, /do-not-print-this/);
+});
+
+test("a passphrase given as an argument value is a usage error that does not repeat it", async () => {
+  const dir = folder({
+    "singular.json": {
+      "koios-url": "http://127.0.0.1:9",
+      "network-magic": 1,
+      vault: fixtureVaultPath,
+    },
+    "sckw.json": walletFile(),
+  });
+  const run = await sckw(
+    [
+      "pay",
+      "--to",
+      "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+      "--amount",
+      "1000000",
+      "--passphrase",
+      "do-not-print-this",
+    ],
+    { cwd: dir },
+  );
+  assert.equal(run.status, 2);
+  assert.match(run.stderr, /--passphrase-fd/);
+  assert.doesNotMatch(run.stdout + run.stderr, /do-not-print-this/);
+});
+
+test("a wrong passphrase is refused before the chain is asked anything", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": server.url,
+        "network-magic": 1,
+        vault: fixtureVaultPath,
+      },
+      "sckw.json": walletFile(),
+    });
+    const run = await sckw(
+      [
+        "pay",
+        "--passphrase-fd",
+        "3",
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "1000000",
+      ],
+      { cwd: dir, passphrase: "the wrong one" },
+    );
+    assert.equal(run.status, 1);
+    assert.equal(lines(run.stderr).length, 1, run.stderr);
+    assert.match(run.stderr, /vault/);
+    assert.doesNotMatch(run.stdout + run.stderr, /the wrong one/);
+    assert.deepEqual(server.requests, []);
+  } finally {
+    await server.close();
+  }
+});
+
+test("a vault that is not there is refused naming the file, before the chain is asked", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": server.url,
+        "network-magic": 1,
+        vault: "no-such.vault",
+      },
+      "sckw.json": walletFile(),
+    });
+    const run = await sckw(
+      [
+        "pay",
+        "--passphrase-fd",
+        "3",
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "1000000",
+      ],
+      { cwd: dir, passphrase: "irrelevant" },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /no-such\.vault/);
+    assert.deepEqual(server.requests, []);
+  } finally {
+    await server.close();
+  }
+});
+
+test("the right passphrase never appears in anything the program prints", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": server.url,
+        "network-magic": 1,
+        vault: fixtureVaultPath,
+      },
+      "sckw.json": walletFile(),
+    });
+    // more than the wallet holds: the program reads the chain, plans, and refuses before asking anyone to sign
+    const run = await sckw(
+      [
+        "pay",
+        "--passphrase-fd",
+        "3",
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "900000000000",
+      ],
+      { cwd: dir, passphrase: fixturePassphrase },
+    );
+    assert.equal(run.status, 1, run.stderr);
+    assert.ok(
+      server.requests.length > 0,
+      "the vault opened, so the chain should have been read",
+    );
+    assert.doesNotMatch(
+      run.stdout + run.stderr,
+      new RegExp(fixturePassphrase.replace(/'/g, ".")),
+    );
+    assert.doesNotMatch(run.stdout + run.stderr, /passphrase/i);
+  } finally {
+    await server.close();
+  }
+});
