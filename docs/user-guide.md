@@ -105,7 +105,7 @@ wallet address: addr_test1wp8dxelqs77z2pjp0d7kke4e0ejygn85a5n68xww096dr9q3sss9m
 outputs:
   48519dea4e5c9ba433546d62596c831ac3149297f8c0ae3779ca30e5a9999d67#1  22000000 lovelace
 checkpoint: usable (current key DMgYVLrd…)
-chain tip: slot 141243681 (2026-12-10T18:21:21Z)
+chain tip: slot 141243857 (2026-12-10T18:24:17Z)
 ```
 
 The checkpoint line is the state of the identity's checkpoint as the script would judge it now, and the chain tip line is the slot and the time of the chain the answer was read at. The state is one of these:
@@ -171,7 +171,8 @@ it build the transaction, evaluate it through Koios, sign it with the vault's ke
 ## What was recorded on preprod
 
 The run above was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
-Everything below is that run.
+Everything below is that run. The balance shown earlier on this page was printed by the program packaged from the later commit
+`8f2d9dc`, which adds the chain tip line; the code that merges and pays is the same in both.
 
 | What                                                                        | Transaction                                                                                                     | Cost                                                                                                                          |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
