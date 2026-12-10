@@ -1,17 +1,13 @@
-//// Placeholder spending validator of the simple Cardano KERI wallet.
-////
-//// It refuses every spend. It imports the four modules of the pinned
-//// cardano-keri release that the wallet's rules will be built on, and the
-//// tests below call each of them, so that building this project proves the
-//// pin resolves and exposes what the wallet needs.
+//// The spending script of the simple Cardano KERI wallet.
 
 use cardano/transaction.{OutputReference, Transaction}
 use cardano_keri/base64url
 use cardano_keri/consumer
 use cardano_keri/consumer_checkpoint_datum
 use cardano_keri/consumer_identity_bytes
+use sckw/parameters.{Parameters}
 
-validator wallet {
+validator wallet(_parameters: Parameters) {
   spend(
     _datum: Option<Data>,
     _redeemer: Data,

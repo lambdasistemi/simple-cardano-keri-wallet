@@ -31,8 +31,23 @@ let
     hash = "sha256-BDaM+JdswlPasHsI03rLl4OR7u5HsbAd3/VFaoiDTh4=";
   };
 
-  # onchain/ with its dependencies where Aiken looks for downloaded packages, and the pinned release
-  # modules in its library, so that nothing is fetched while a check runs.
+  # The published vectors and the recorded preprod fixtures, as one Aiken module the tests import. It is
+  # written from the same files the Node tests read, and it is never committed.
+  vectorsModule =
+    pkgs.runCommand "vectors.ak"
+      {
+        nativeBuildInputs = [ pkgs.nodejs ];
+        src = source [
+          ../docs/vectors
+          ../fixtures
+        ];
+      }
+      ''
+        node ${vectorsCli} aiken --vectors $src/docs/vectors --fixtures $src/fixtures/preprod > $out
+      '';
+
+  # onchain/ with its dependencies where Aiken looks for downloaded packages, the pinned release
+  # modules in its library and the generated vectors, so that nothing is fetched while a check runs.
   onchainStaged =
     pkgs.runCommand "onchain-staged"
       {
@@ -47,6 +62,7 @@ let
           module:
           "cp ${cardano-keri}/onchain/lib/cardano_keri/${module}.ak $out/lib/cardano_keri/${module}.ak"
         ) pinnedModules}
+        cp ${vectorsModule} $out/lib/sckw/vectors.ak
         cat > $out/build/packages/packages.toml <<'EOF'
         [[packages]]
         name = "aiken-lang/stdlib"
@@ -57,6 +73,26 @@ let
         chmod -R u+w $out
       '';
 
+  # The blueprint of the script: its compiled code, from which the wallet address layout is derived.
+  blueprint =
+    pkgs.runCommand "onchain-blueprint"
+      {
+        nativeBuildInputs = [
+          pkgs.aiken
+          pkgs.util-linux
+        ];
+      }
+      ''
+        cp -r ${onchainStaged} work
+        chmod -R u+w work
+        cd work
+        export HOME="$PWD/home" NO_COLOR=1 SHELL=${pkgs.runtimeShell}
+        mkdir -p "$HOME"
+        script -qec "aiken build" /dev/null </dev/null
+        test -s plutus.json
+        cp plutus.json $out
+      '';
+
   # ---------------------------------------------------------------- the Node package
 
   offchainSource = source [
@@ -65,6 +101,8 @@ let
     ../offchain/tsconfig.json
     ../offchain/src
     ../offchain/test
+    ../docs/vectors
+    ../fixtures
   ];
   offchainRoot = "${offchainSource}/offchain";
 
@@ -82,13 +120,16 @@ let
     meta.mainProgram = "sckw";
   };
 
-  # A writable copy of the Node package with its dependencies in place.
+  # The generator and the layouts, as built into the package.
+  vectorsCli = "${sckw}/lib/node_modules/simple-cardano-keri-wallet/dist/src/vectors/cli.js";
+
+  # A writable copy of the Node package, with the vectors and fixtures beside it and its dependencies in place.
   inOffchainCopy = ''
     work=$(mktemp -d)
-    cp -r ${offchainRoot}/. "$work"
+    cp -r ${offchainSource}/. "$work"
     chmod -R u+w "$work"
-    ln -s ${nodeModules}/node_modules "$work/node_modules"
-    cd "$work"
+    ln -s ${nodeModules}/node_modules "$work/offchain/node_modules"
+    cd "$work/offchain"
   '';
 
   # ---------------------------------------------------------------- the documentation
@@ -221,10 +262,40 @@ let
     };
 
     node-tests = {
-      runtimeInputs = [ pkgs.nodejs ];
+      runtimeInputs = [
+        pkgs.nodejs
+        pkgs.aiken
+      ];
       text = ''
         ${inOffchainCopy}
+        export SCKW_PINNED_RELEASE=${cardano-keri} SCKW_BLUEPRINT=${blueprint} SCKW_AIKEN=${lib.getExe pkgs.aiken}
         npm test
+      '';
+    };
+
+    # The published vectors are what the layout code writes, byte for byte; a vector edited by one byte is noticed.
+    vectors-check = {
+      runtimeInputs = [
+        pkgs.nodejs
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnused
+      ];
+      text = ''
+        committed=${source [ ../docs/vectors ]}/docs/vectors
+        node ${vectorsCli} check --blueprint ${blueprint} --dir "$committed"
+
+        # The check can fail: the same directory with one byte of one vector changed must be refused.
+        edited=$(mktemp -d)
+        cp "$committed"/*.json "$edited"
+        chmod -R u+w "$edited"
+        first=$(find "$edited" -name '*.json' | sort | head -n 1)
+        sed -i '0,/[0-9a-f]/s//g/' "$first"
+        if node ${vectorsCli} check --blueprint ${blueprint} --dir "$edited" 2>/dev/null; then
+          echo "vectors-check accepted a vector with an edited byte" >&2
+          exit 1
+        fi
+        echo "an edited vector byte is refused"
       '';
     };
 
@@ -259,6 +330,19 @@ let
     sckw = {
       type = "app";
       program = lib.getExe sckw;
+    };
+    # Rewrites docs/vectors in the working directory from the layout code; vectors-check is the check.
+    vectors = {
+      type = "app";
+      program = lib.getExe (
+        pkgs.writeShellApplication {
+          name = "vectors";
+          runtimeInputs = [ pkgs.nodejs ];
+          text = ''
+            node ${vectorsCli} generate --blueprint ${blueprint} --out docs/vectors
+          '';
+        }
+      );
     };
     # Rewrites files in the working directory; it verifies nothing.
     format = {
@@ -372,6 +456,7 @@ in
   packages = {
     inherit sckw docs;
     onchain-staged = onchainStaged;
+    onchain-blueprint = blueprint;
   };
 
   apps = baseApps // {

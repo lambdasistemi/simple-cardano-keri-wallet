@@ -43,6 +43,19 @@ jobs:
       - name: Aiken check
         run: nix run --quiet .#aiken-check
 
+  vectors-check:
+    name: Vectors check
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Vectors check
+        run: nix run --quiet .#vectors-check
+
   pin-check:
     name: Pinned release
     needs: build-gate

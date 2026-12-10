@@ -6,3 +6,4 @@ site/
 onchain/build/
 onchain/lib/cardano_keri/
 onchain/aiken.lock
+onchain/lib/sckw/vectors.ak
