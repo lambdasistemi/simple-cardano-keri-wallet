@@ -1,27 +1,45 @@
-import { readFileSync } from "node:fs";
+import { readSync } from "node:fs";
 import { Refusal } from "./refusal.js";
+
+/** Bytes up to the first newline, taken one at a time so that nothing past the line is consumed and the writer need not close. */
+const readFirstLine = (fd: number): string | undefined => {
+  const bytes: number[] = [];
+  const one = Buffer.alloc(1);
+  for (;;) {
+    let n: number;
+    try {
+      n = readSync(fd, one, 0, 1, null);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EAGAIN") continue;
+      if ((error as NodeJS.ErrnoException).code === "EOF") break;
+      return undefined;
+    }
+    if (n === 0 || one[0] === 0x0a) break;
+    bytes.push(one[0]!);
+  }
+  return Buffer.from(bytes).toString("utf8").replace(/\r$/, "");
+};
 
 /** One line from an open descriptor, or typed on the terminal with the echo off. The passphrase is never an argument. */
 export const readPassphrase = async (
   descriptor: string | undefined,
 ): Promise<string> => {
   if (descriptor !== undefined) {
-    const fd = Number(descriptor);
-    if (!Number.isInteger(fd) || fd < 3)
+    // What was given here may be a passphrase typed into the wrong option: no refusal prints it.
+    const fd = /^[0-9]+$/.test(descriptor) ? Number(descriptor) : -1;
+    if (!Number.isSafeInteger(fd) || fd < 3)
       throw new Refusal(
-        `--passphrase-fd ${descriptor}: name an open descriptor of 3 or more`,
+        "--passphrase-fd takes the number of an open descriptor, 3 or more, that holds the passphrase",
       );
-    let text: string;
-    try {
-      text = readFileSync(fd, "utf8");
-    } catch {
+    const line = readFirstLine(fd);
+    if (line === undefined)
       throw new Refusal(
-        `--passphrase-fd ${fd}: that descriptor is not open for reading`,
+        "--passphrase-fd: that descriptor is not open for reading",
       );
-    }
-    const line = text.split("\n")[0]!.replace(/\r$/, "");
     if (line === "")
-      throw new Refusal(`--passphrase-fd ${fd} gave an empty passphrase`);
+      throw new Refusal(
+        "--passphrase-fd: the descriptor gave an empty passphrase",
+      );
     return line;
   }
   const input = process.stdin;

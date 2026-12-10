@@ -48,7 +48,7 @@ const ageDecrypt = (file: Buffer, passphrase: string): Buffer | undefined => {
       return undefined;
     const salt = base64(stanza[2]!);
     const logN = Number(stanza[3]);
-    if (salt.length !== 16 || !Number.isInteger(logN) || logN < 1 || logN > 22)
+    if (salt.length !== 16 || !Number.isInteger(logN) || logN < 1 || logN > 18)
       return undefined;
     const wrapped = base64(lines.slice(2).join(""));
     if (wrapped.length !== 32) return undefined;

@@ -265,3 +265,72 @@ test("the right passphrase never appears in anything the program prints", async 
     await server.close();
   }
 });
+
+test("the value given to --passphrase-fd is never printed, whatever it looks like", async () => {
+  const dir = folder({
+    "singular.json": {
+      "koios-url": "http://127.0.0.1:9",
+      "network-magic": 1,
+      vault: fixtureVaultPath,
+    },
+    "sckw.json": walletFile(),
+  });
+  for (const value of ["correct horse battery", "123456", "hunter2", "3x"]) {
+    const run = await sckw(
+      [
+        "pay",
+        "--passphrase-fd",
+        value,
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "1000000",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(run.status, 1, `${value}: ${run.stderr}`);
+    assert.ok(
+      !(run.stdout + run.stderr).includes(value),
+      `the value "${value}" was printed: ${run.stderr}`,
+    );
+    assert.match(run.stderr, /--passphrase-fd/);
+  }
+});
+
+test("the passphrase is the first line of the descriptor: a writer that keeps it open does not stop the program", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": server.url,
+        "network-magic": 1,
+        vault: fixtureVaultPath,
+      },
+      "sckw.json": walletFile(),
+    });
+    const run = await sckw(
+      [
+        "pay",
+        "--passphrase-fd",
+        "3",
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "900000000000",
+      ],
+      { cwd: dir, passphrase: fixturePassphrase, writerStaysOpen: true },
+    );
+    assert.notEqual(
+      run.status,
+      -1,
+      "the program was still waiting for the descriptor to close",
+    );
+    assert.equal(run.status, 1, run.stderr);
+    assert.ok(
+      server.requests.length > 0,
+      "the vault should have opened with the first line, and the chain been read",
+    );
+  } finally {
+    await server.close();
+  }
+});
