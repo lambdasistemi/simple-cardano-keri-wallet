@@ -32,6 +32,7 @@ exactly the payment the transaction makes.
 
 ## Status
 
-This site grows with the wallet. At this point the repository holds the
-build, the checks and an empty script and command line; the next steps add
-the script, then the command line, then a payment on the preprod network.
+The repository holds the wallet script, with its tests and its published layouts: how the wallet address is
+derived ([wallet address](wallet-address-layout.md)), the text that is signed ([signed text](signed-text-layout.md))
+and what a spend carries and costs ([redeemer](redeemer-layout.md)). The command line is still an empty shell; the
+next steps add it and then a payment on the preprod network.

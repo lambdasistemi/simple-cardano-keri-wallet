@@ -1,0 +1,98 @@
+# Redeemer layout (version 1)
+
+## Who this is for
+
+A program that builds a transaction spending an output of the wallet, and anyone who needs to know what the
+script accepts. There are two ways to spend: a signed payment, and a merge of small outputs that needs no
+signature.
+
+You learn what to put in the redeemer, which transactions the script accepts, and what it costs.
+
+## The two forms
+
+| Form         | Plutus data   | Fields                                                                                                                                                                     |
+| ------------ | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed spend | constructor 0 | the 64 signature bytes, the position of the payment output, and the position of the change output (constructor 0 with the position, or constructor 1 when nothing returns) |
+| Merge        | constructor 1 | none                                                                                                                                                                       |
+
+The signature is the raw Ed25519 signature: the 64 bytes behind the identity's CESR signature text, without its
+code. The positions are indices into the transaction's outputs.
+
+## What the script accepts
+
+```mermaid
+flowchart TB
+    spend["Spend of an output at the wallet"] --> form{"Redeemer"}
+    form -->|"signed"| one{"Only one input at this script?"}
+    one -->|"yes"| time{"Lower validity bound finite?"}
+    time -->|"yes"| exact{"Payment and change exact?"}
+    exact -->|"yes"| key{"One consumable checkpoint with one current key?"}
+    key -->|"yes"| sig{"Signature of the rebuilt text verifies?"}
+    sig -->|"yes"| ok["Accepted"]
+    form -->|"merge"| many{"Two or more ADA-only inputs, one output back, nothing lost?"}
+    many -->|"yes"| ok
+    one -->|"no"| no["Refused"]
+    time -->|"no"| no
+    exact -->|"no"| no
+    key -->|"no"| no
+    sig -->|"no"| no
+    many -->|"no"| no
+```
+
+A signed spend is accepted when all of this holds:
+
+- Exactly one input of the transaction is at the wallet's script, whatever its stake part.
+- The transaction has a lower validity bound, and that bound is "now" for the checkpoint.
+- The payment output holds exactly the named lovelace and nothing else: no token, no datum, no reference script.
+- When something returns, one other output goes back to the full address of the spent output with exactly the
+  spent value minus the payment, and no datum or reference script. When nothing returns there is no change output.
+- Exactly one reference input is a checkpoint that satisfies the consumer rule of the pinned cardano-keri release
+  for this wallet's registry and identifier: unfrozen, unpoisoned, not awaiting termination, and born at least the
+  wallet's window before "now". A convicted identity has no checkpoint, so nothing passes.
+- That checkpoint has exactly one current key, with the unweighted threshold one, written as a CESR key of code
+  `D` that decodes to 32 bytes.
+- The signature verifies under that key over the text the script rebuilds from the transaction.
+
+A merge is accepted when the transaction takes at least two outputs from the wallet's script, all at one address
+and all holding ADA only, and exactly one output at the script goes back to that address with ADA only, no datum,
+no reference script, and at least the sum of the inputs. Every input of the wallet in the transaction is checked
+by every run, so a transaction that mixes a signed input with merge inputs fails.
+
+Every accepted merge lowers the number of ADA-only outputs at the address by at least one, and nothing can raise
+it or take value away. Outputs that carry tokens are never merged. The tests check this over every merge shape up
+to four inputs.
+
+## A stranger can make a signed payment fail
+
+Anyone can send an ADA-only output to the wallet address and merge it with the owner's. The owner's output then
+no longer exists and a signature over it no longer applies. This is accepted and documented, not prevented: each
+attempt leaves at least the minimum ADA of an output with the owner, and the next payment is signed again.
+
+## What was decided
+
+| Decision                                | Chosen                                  | Rejected, and why                                                                                                                                                     |
+| --------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Counting inputs                         | by the script's payment credential      | By full address: two inputs at the same script with different stake parts could share one payment output, and the surplus would go to whoever builds the transaction. |
+| Checking inputs of a merge              | every input at the script, in every run | Only the input being run: a signed input could hide among merge inputs.                                                                                               |
+| Output positions                        | in the redeemer                         | Searching the outputs: more steps for every payment, and the same answer.                                                                                             |
+| A signature over text from the redeemer | refused                                 | Letting the redeemer carry the text: the script could not know the text names what the transaction does.                                                              |
+
+## Cost
+
+The signed branch costs at most half of preprod's per-transaction limits, 8,750,000 memory and 5,000,000,000
+steps, so that the fee payer's inputs still fit. The hosted cost check fails above that. The figures come from the
+cost tests of the script: `harness` is the whole test, which includes building the transaction and is an upper
+bound; `script` is what the test costs beyond building it.
+
+```json
+--8<-- "vectors/cost-v1.json"
+```
+
+## Vectors
+
+Each vector gives a form, its fields and the exact bytes of the redeemer. The Aiken tests check that the script's
+own redeemer type serialises to the same bytes.
+
+```json
+--8<-- "vectors/redeemer-v1.json"
+```

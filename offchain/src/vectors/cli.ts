@@ -4,11 +4,13 @@ import { join } from "node:path";
 import { symbolTables } from "../layouts/bech32.js";
 import { hex } from "../layouts/bytes.js";
 import { aikenModule } from "./aiken-module.js";
+import { aboveCeiling, branchCosts, ceiling, type Report } from "./cost.js";
 import { differing, generateVectors, type VectorFiles } from "./generate.js";
 
 const usage = `Usage:
-  vectors generate --blueprint <plutus.json> --out <directory>
-  vectors check    --blueprint <plutus.json> --dir <directory>
+  vectors generate --blueprint <plutus.json> --costs <report.json> --out <directory>
+  vectors check    --blueprint <plutus.json> --costs <report.json> --dir <directory>
+  vectors cost     --costs <report.json>   (fails when the signed branch costs more than half of preprod's limits)
   vectors aiken    --vectors <directory> --fixtures <directory>   (writes the Aiken module of the vectors to standard output)
   vectors tables                                                  (writes the Aiken module of the bech32 tables to standard output)
 `;
@@ -42,6 +44,9 @@ const compiledCode = (blueprintPath: string): string => {
   return spend.compiledCode;
 };
 
+const costReport = (path: string): Report =>
+  JSON.parse(readFileSync(path, "utf8")) as Report;
+
 const read = (directory: string): VectorFiles =>
   Object.fromEntries(
     readdirSync(directory)
@@ -53,13 +58,19 @@ const [command, ...rest] = process.argv.slice(2);
 const o = options(rest);
 
 if (command === "generate") {
-  const files = generateVectors(compiledCode(need(o, "blueprint")));
+  const files = generateVectors(
+    compiledCode(need(o, "blueprint")),
+    costReport(need(o, "costs")),
+  );
   mkdirSync(need(o, "out"), { recursive: true });
   for (const [name, content] of Object.entries(files))
     writeFileSync(join(need(o, "out"), name), content);
   process.stdout.write(`wrote ${Object.keys(files).length} vector files\n`);
 } else if (command === "check") {
-  const generated = generateVectors(compiledCode(need(o, "blueprint")));
+  const generated = generateVectors(
+    compiledCode(need(o, "blueprint")),
+    costReport(need(o, "costs")),
+  );
   const committed = read(need(o, "dir"));
   if (Object.keys(committed).length === 0)
     throw new Error("the directory holds no vector file");
@@ -72,6 +83,28 @@ if (command === "generate") {
   } else {
     process.stdout.write(
       `${Object.keys(generated).length} vector files are what the code generates\n`,
+    );
+  }
+} else if (command === "cost") {
+  const costs = branchCosts(costReport(need(o, "costs")));
+  for (const c of costs) {
+    process.stdout.write(
+      `${c.branch}: ${c.harness.memory} memory, ${c.harness.steps} steps in the harness; ${c.script.memory} memory, ${c.script.steps} steps beyond building the transaction\n`,
+    );
+  }
+  if (aboveCeiling(costs, { memory: 1, steps: 1 }).length === 0) {
+    process.stderr.write(
+      "the cost check cannot fail: a ceiling of one is not exceeded\n",
+    );
+    process.exitCode = 1;
+  } else if (aboveCeiling(costs).length > 0) {
+    process.stderr.write(
+      `the signed branch costs more than ${ceiling.memory} memory or ${ceiling.steps} steps\n`,
+    );
+    process.exitCode = 1;
+  } else {
+    process.stdout.write(
+      `the signed branch is within ${ceiling.memory} memory and ${ceiling.steps} steps\n`,
     );
   }
 } else if (command === "aiken") {

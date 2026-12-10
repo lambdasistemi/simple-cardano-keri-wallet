@@ -29,6 +29,12 @@ const compiledCode = (
   }
 ).validators.find((v) => v.title === "wallet.wallet.spend")?.compiledCode;
 assert.ok(compiledCode);
+const costReportPath = process.env.SCKW_COST_REPORT;
+assert.ok(
+  costReportPath,
+  "SCKW_COST_REPORT must name the cost report of the script",
+);
+const costReport = JSON.parse(readFileSync(costReportPath, "utf8"));
 
 const verifies = (key: string, message: string, signature: string): boolean =>
   verify(
@@ -126,7 +132,7 @@ test("every wallet address vector is what the layout derives from the compiled s
 });
 
 test("the published directory holds exactly the files the generator writes, and one edited byte is noticed", () => {
-  const generated = generateVectors(compiledCode);
+  const generated = generateVectors(compiledCode, costReport);
   const onDisk = Object.fromEntries(
     readdirSync(directory)
       .filter((name) => name.endsWith(".json"))

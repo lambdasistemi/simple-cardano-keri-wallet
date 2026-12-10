@@ -141,6 +141,23 @@ let
         cp plutus.json $out
       '';
 
+  # What `aiken check` reports for the cost tests of the script: exact memory and steps, as JSON.
+  costReport =
+    pkgs.runCommand "onchain-cost-report"
+      {
+        nativeBuildInputs = [
+          pkgs.aiken
+        ];
+      }
+      ''
+        cp -r ${onchainStaged} work
+        chmod -R u+w work
+        cd work
+        export HOME="$PWD/home" NO_COLOR=1
+        mkdir -p "$HOME"
+        aiken check --match-tests cost_ > $out
+      '';
+
   # ---------------------------------------------------------------- the Node package
 
   offchainSource = source [
@@ -255,6 +272,14 @@ let
       '';
     };
 
+    # The signed branch costs at most half of preprod's per-transaction limits; the figures are published with the redeemer layout.
+    cost-check = {
+      runtimeInputs = [ pkgs.nodejs ];
+      text = ''
+        node ${vectorsCli} cost --costs ${costReport}
+      '';
+    };
+
     pin-check = {
       runtimeInputs = [
         pkgs.coreutils
@@ -316,7 +341,7 @@ let
       ];
       text = ''
         ${inOffchainCopy}
-        export SCKW_PINNED_RELEASE=${cardano-keri} SCKW_BLUEPRINT=${blueprint} SCKW_AIKEN=${lib.getExe pkgs.aiken}
+        export SCKW_PINNED_RELEASE=${cardano-keri} SCKW_BLUEPRINT=${blueprint} SCKW_COST_REPORT=${costReport} SCKW_AIKEN=${lib.getExe pkgs.aiken}
         npm test
       '';
     };
@@ -331,7 +356,7 @@ let
       ];
       text = ''
         committed=${source [ ../docs/vectors ]}/docs/vectors
-        node ${vectorsCli} check --blueprint ${blueprint} --dir "$committed"
+        node ${vectorsCli} check --blueprint ${blueprint} --costs ${costReport} --dir "$committed"
 
         # The check can fail: the same directory with one byte of one vector changed must be refused.
         edited=$(mktemp -d)
@@ -339,7 +364,7 @@ let
         chmod -R u+w "$edited"
         first=$(find "$edited" -name '*.json' | sort | head -n 1)
         sed -i '0,/[0-9a-f]/s//g/' "$first"
-        if node ${vectorsCli} check --blueprint ${blueprint} --dir "$edited" 2>/dev/null; then
+        if node ${vectorsCli} check --blueprint ${blueprint} --costs ${costReport} --dir "$edited" 2>/dev/null; then
           echo "vectors-check accepted a vector with an edited byte" >&2
           exit 1
         fi
@@ -387,7 +412,7 @@ let
           name = "vectors";
           runtimeInputs = [ pkgs.nodejs ];
           text = ''
-            node ${vectorsCli} generate --blueprint ${blueprint} --out docs/vectors
+            node ${vectorsCli} generate --blueprint ${blueprint} --costs ${costReport} --out docs/vectors
           '';
         }
       );
@@ -505,6 +530,7 @@ in
     inherit sckw docs;
     onchain-staged = onchainStaged;
     onchain-blueprint = blueprint;
+    onchain-cost-report = costReport;
   };
 
   apps = baseApps // {

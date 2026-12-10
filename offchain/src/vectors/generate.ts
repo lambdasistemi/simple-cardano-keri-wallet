@@ -10,6 +10,7 @@ import {
   type StakePart,
   type WalletParameters,
 } from "../layouts/wallet-address.js";
+import { branchCosts, ceiling, type Report } from "./cost.js";
 import { testSigner } from "./signer.js";
 
 /** File name to its exact content: what the generator writes and the check compares. */
@@ -304,11 +305,36 @@ const walletAddressVectors = (compiledCode: string): string =>
     })),
   });
 
-/** Every published vector file, generated from the layout code and the compiled script. */
-export const generateVectors = (compiledCode: string): VectorFiles => ({
+const signedTextExample = (): string => {
+  const [first] = (JSON.parse(signedTextVectors()) as { vectors: unknown[] })
+    .vectors;
+  return render({
+    layout: "signed-text",
+    version: 1,
+    note: "The first vector of signed-text-v1.json, with its signature of the text.",
+    vector: first,
+  });
+};
+
+const costVectors = (report: Report): string =>
+  render({
+    layout: "cost",
+    version: 1,
+    note: "Memory and steps of the script's branches. 'harness' is the whole test, an upper bound; 'script' is what the test costs beyond building the transaction.",
+    ceiling,
+    branches: branchCosts(report),
+  });
+
+/** Every published vector file, generated from the layout code, the compiled script and the cost report. */
+export const generateVectors = (
+  compiledCode: string,
+  costReport: Report,
+): VectorFiles => ({
   "signed-text-v1.json": signedTextVectors(),
+  "signed-text-example-v1.json": signedTextExample(),
   "redeemer-v1.json": redeemerVectors(),
   "wallet-address-v1.json": walletAddressVectors(compiledCode),
+  "cost-v1.json": costVectors(costReport),
 });
 
 /** The names of the files whose content differs, or that exist on one side only. */
