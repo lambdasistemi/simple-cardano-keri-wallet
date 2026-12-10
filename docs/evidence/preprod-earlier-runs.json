@@ -15,6 +15,12 @@
       "build": "sckw 0.1.0 (commit 92256ee)",
       "payment": "45a668d44c9c4defff9de95ccaef43d0ac30df370dafaf182896ccd9bb2395ac",
       "refusals": "earlier/preprod-refusals-build-92256ee.json"
+    },
+    {
+      "build": "sckw 0.1.0 (commit 9cb3924)",
+      "merge": "1fe9b8bfb5a6ebc44eea499606b5d5b16c01e292661e398217565d818d5e669c",
+      "payment": "fb0f9ff390d02bb517b1c9372b71ee74f9abb68d4c87fd54812a1a7a4e0eaac4",
+      "refusals": "earlier/preprod-refusals-build-9cb3924.json"
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "network": "preprod",
-  "confirmedPayment": "fb0f9ff390d02bb517b1c9372b71ee74f9abb68d4c87fd54812a1a7a4e0eaac4",
-  "signedText": "{\"domain\":\"simple-cardano-keri-wallet/unlock/1\",\"spend\":\"1fe9b8bfb5a6ebc44eea499606b5d5b16c01e292661e398217565d818d5e669c#0\",\"payment\":4000000,\"to\":\"addr_test1vzdqjmt98smx8my6f5uum0szghuy8ff2hep2e64a9w2pehgnv4mdx\",\"change\":15000000}",
+  "confirmedPayment": "48519dea4e5c9ba433546d62596c831ac3149297f8c0ae3779ca30e5a9999d67",
+  "signedText": "{\"domain\":\"simple-cardano-keri-wallet/unlock/1\",\"spend\":\"9b86aeb0083a80a92b2e60e48ed27402a44de2a7719b37223d4bf84dc33f39d2#0\",\"payment\":4000000,\"to\":\"addr_test1vzdqjmt98smx8my6f5uum0szghuy8ff2hep2e64a9w2pehgnv4mdx\",\"change\":22000000}",
   "checkpointOutput": "43515e75f5b670c95fb0b0f3d2d19c0a14bb4f405f6a2c382c895083614b55bd#0",
   "evaluations": [
     {
@@ -69,7 +69,7 @@
             },
             {
               "validator": {
-                "index": 2,
+                "index": 1,
                 "purpose": "spend"
               },
               "error": {
