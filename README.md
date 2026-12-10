@@ -16,7 +16,8 @@ https://lambdasistemi.github.io/simple-cardano-keri-wallet/
 | ----------- | ---------------------------------------------------------------- |
 | `onchain/`  | the spending script (Aiken, Plutus V3)                           |
 | `offchain/` | the `sckw` command line (Node, TypeScript)                       |
-| `docs/`     | the documentation site (MkDocs)                                  |
+| `docs/`     | the documentation site (MkDocs) and the published vectors        |
+| `fixtures/` | recorded preprod outputs the tests read                          |
 | `specs/`    | the specification and plan of each version                       |
 | `nix/`      | the checks, the packages and the development shell               |
 
@@ -31,7 +32,11 @@ nix develop            # Aiken, Node, just, MkDocs and the formatters
 just ci                # every check: nix flake check
 nix run .#sckw -- --help
 nix run .#format       # rewrite the sources into their formatted shape
+nix run .#vectors      # rewrite docs/vectors from the layout code and the compiled script
 ```
+
+The vectors under `docs/vectors` are never edited by hand: `vectors-check` regenerates them and fails on any
+difference, so a change of the script or of a layout is committed together with the regenerated vectors.
 
 Each check is a flake app and a flake check of the same name; CI runs each
 app as its own job (`nix run .#<name>`), and a census check fails when a
