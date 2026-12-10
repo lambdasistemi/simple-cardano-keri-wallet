@@ -48,7 +48,7 @@ const walletKeys = [
   "stake-script",
 ];
 
-const walletFile = (
+export const walletFile = (
   file: string,
   network: 0 | 1,
 ): { parameters: WalletParameters; stake?: StakePart } => {
