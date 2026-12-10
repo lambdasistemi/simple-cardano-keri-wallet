@@ -5,7 +5,7 @@
 | field | meaning | constraint |
 |---|---|---|
 | network | network discriminator | equals the address header's network |
-| release | application policy, application credential, state program, state policy | the registry's released values |
+| state policy | the registry's state policy (the policy of its state token and of every representative asset) | the registry's released value |
 | seed | the registry's creation seed (an output reference) | its state preimage hashes to the registry's state token name |
 | identifier | the KERI identifier's qualified CESR text | non-empty ASCII |
 | checkpoint credential | the checkpoint validator's script hash | never taken from a candidate output |
@@ -13,6 +13,11 @@
 
 The wallet address is the script's payment credential with an optional stake
 part the user chooses; the stake part is not a parameter.
+
+The release's application policy, application credential and state program
+are not parameters. On chain the consumer rule reads them only when it
+compares the trusted context with the resolved one, and the script's trusted
+context is its own parameters, so they would add bytes and no check.
 
 ## Redeemer
 
