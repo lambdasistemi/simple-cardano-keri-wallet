@@ -34,6 +34,8 @@ export type PayDeps = {
   report: (line: string) => void;
   /** How long to wait between two looks at the chain while a transaction confirms. */
   pollMilliseconds?: number;
+  /** How long to wait for a transaction to confirm before saying so; half an hour unless a test shortens it. */
+  waitLimitMilliseconds?: number;
   /** The transaction builders; the program's own unless a test watches what is built and when. */
   builders?: {
     buildMerge: typeof buildMerge;
@@ -47,7 +49,7 @@ export type PayResult = { transactionId: string; merges: string[] };
 const mergeWidth = 10;
 /** The margin over the evaluated budget that the declared budget carries. */
 const margin = (n: bigint): bigint => (n * 105n) / 100n;
-const waitLimitMilliseconds = 30 * 60 * 1000;
+const defaultWaitLimitMilliseconds = 30 * 60 * 1000;
 
 const checkDestination = (wallet: WalletContext, to: string): void => {
   let address: C.Address;
@@ -96,9 +98,53 @@ const insufficient = <T>(build: () => T): T => {
   }
 };
 
+/** What the program has handed to the provider, and how far each transaction is known to have got. */
+type Sent = {
+  id: string;
+  kind: "merge" | "payment";
+  state: "attempted" | "submitted" | "confirmed";
+};
+
+const sentence = (s: Sent): string => {
+  if (s.kind === "merge")
+    return s.state === "confirmed"
+      ? `the merge ${s.id} was confirmed`
+      : s.state === "submitted"
+        ? `the merge ${s.id} was submitted and is not yet known to be confirmed`
+        : `the merge ${s.id} was handed to the provider, whose answer was an error: it may still confirm`;
+  return s.state === "attempted"
+    ? `the payment ${s.id} was handed to the provider, whose answer was an error: it may still confirm, so look it up before paying again`
+    : `the payment ${s.id} was submitted and may still confirm: look it up before paying again`;
+};
+
+/** A refusal, followed by exactly what already happened: each transaction's id and how far it is known to have got. */
+const withWhatHappened = (message: string, sent: Sent[]): string =>
+  [
+    message,
+    ...sent.map(sentence),
+    ...(sent.some((s) => s.kind === "payment")
+      ? []
+      : ["no payment was submitted"]),
+  ].join("; ");
+
 export const pay = async (
   deps: PayDeps,
   request: { to: string; amount: bigint },
+): Promise<PayResult> => {
+  const sent: Sent[] = [];
+  try {
+    return await run(deps, request, sent);
+  } catch (error) {
+    if (error instanceof Refusal && sent.length > 0)
+      throw new Refusal(withWhatHappened(error.message, sent));
+    throw error;
+  }
+};
+
+const run = async (
+  deps: PayDeps,
+  request: { to: string; amount: bigint },
+  sent: Sent[],
 ): Promise<PayResult> => {
   const { chain, vault, wallet, approver, report } = deps;
   const builders = deps.builders ?? { buildMerge, buildPayment };
@@ -157,22 +203,29 @@ export const pay = async (
     id: string,
     wanted: (outputs: ChainOutput[]) => boolean,
   ): Promise<void> => {
-    const until = Date.now() + waitLimitMilliseconds;
+    const until =
+      Date.now() + (deps.waitLimitMilliseconds ?? defaultWaitLimitMilliseconds);
     while (
       (await chain.confirmations(id)) < 1 ||
       !wanted(await chain.outputsAt(wallet.address))
     ) {
       if (Date.now() > until)
         throw new Refusal(
-          `the transaction ${id} is not confirmed after 30 minutes: look it up before trying again`,
+          `the transaction ${id} is not confirmed within the time given`,
         );
       await sleep(poll);
     }
   };
 
-  const submit = async (unsigned: Unsigned): Promise<string> => {
+  const submit = async (
+    unsigned: Unsigned,
+    kind: Sent["kind"],
+  ): Promise<string> => {
     const signed = signUnsigned(unsigned, vault.witness(fromHex(unsigned.id)));
+    const record: Sent = { id: unsigned.id, kind, state: "attempted" };
+    sent.push(record);
     const id = await chain.submit(signed);
+    record.state = "submitted";
     if (id !== unsigned.id)
       throw new Refusal(
         `the provider accepted transaction ${id}, not the one built (${unsigned.id})`,
@@ -237,17 +290,17 @@ export const pay = async (
       "merge",
     );
     report(`merging ${batch.length} outputs of the wallet into one`);
-    const id = await submit(unsigned);
+    const id = await submit(unsigned, "merge");
     merges.push(id);
     report(`merge transaction ${id} submitted; waiting for it to confirm`);
     await confirm(id, (outputs) =>
       outputs.some((o) => o.reference.transactionId === id),
     );
+    sent.find((x) => x.id === id)!.state = "confirmed";
     current = await spendable();
   }
 
-  // Everything from here on happens after the merges: a refusal says so.
-  try {
+  {
     const [spent] = sorted(await spendable());
     if (spent === undefined)
       throw new Refusal(
@@ -305,17 +358,12 @@ export const pay = async (
         ),
       "payment",
     );
-    const transactionId = await submit(unsigned);
+    const transactionId = await submit(unsigned, "payment");
     report(
       `payment transaction ${transactionId} submitted; waiting for it to confirm`,
     );
     await confirm(transactionId, () => true);
+    sent.find((x) => x.id === transactionId)!.state = "confirmed";
     return { transactionId, merges };
-  } catch (error) {
-    if (error instanceof Refusal && merges.length > 0)
-      throw new Refusal(
-        `${error.message}; the merge ${merges.join(", ")} was confirmed before this, so the wallet now holds its output and no payment was sent`,
-      );
-    throw error;
   }
 };

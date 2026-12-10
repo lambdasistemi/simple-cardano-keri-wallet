@@ -1015,11 +1015,137 @@ test("a refusal after a confirmed merge says that the merge happened, and does n
           error.message,
         );
         assert.match(error.message, /merge/);
-        assert.match(error.message, /confirmed/);
+        assert.match(error.message, /merge \S+ was confirmed/);
         assert.doesNotMatch(error.message, /nothing was (built or )?sent/);
         return true;
       },
     );
     assert.equal(world.submitted.length, 1, "only the merge went out");
   }
+});
+
+// ------------------------------------------------------------------ what a refusal says about what already happened
+
+const idOf = (hexOfTransaction: string): string =>
+  transactionId(hexOfTransaction);
+
+/** A world whose provider answers \`confirmations\` as \`counts\` says, by transaction id, and otherwise as the ledger does. */
+const withConfirmations = (
+  world: World,
+  counts: (id: string, asked: number) => number | undefined,
+): void => {
+  const real = world.chain.confirmations;
+  const asked = new Map<string, number>();
+  world.chain.confirmations = async (id) => {
+    asked.set(id, (asked.get(id) ?? 0) + 1);
+    return counts(id, asked.get(id)!) ?? real(id);
+  };
+};
+
+const quick = { waitLimitMilliseconds: 40, pollMilliseconds: 5 };
+
+test("a payment that is submitted and not seen confirmed is reported as possibly still coming, with its id, and never as unsent", async () => {
+  const world = await worldOf();
+  let paymentId: string | undefined;
+  const submit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    if (world.submitted.length === 1) paymentId = idOf(hex);
+    return submit(hex);
+  };
+  withConfirmations(world, (id) => (id === paymentId ? 0 : undefined));
+  await assert.rejects(
+    pay(
+      { ...deps(world, approverBy(owner)), ...quick },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(paymentId, "the payment was never submitted");
+      assert.ok(error.message.includes(paymentId), error.message);
+      assert.match(error.message, /payment .* was submitted/);
+      assert.match(error.message, /may still confirm/);
+      assert.ok(
+        error.message.includes(idOf(world.submitted[0]!)),
+        "the confirmed merge is not named",
+      );
+      assert.doesNotMatch(
+        error.message,
+        /not sent|nothing was (built or )?sent|no payment was (built or )?(sent|submitted)/,
+      );
+      return true;
+    },
+  );
+});
+
+test("a payment whose submission the provider answered with an error is reported as possibly accepted, with its id", async () => {
+  const world = await worldOf();
+  let paymentId: string | undefined;
+  const submit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    if (world.submitted.length === 1) {
+      paymentId = idOf(hex);
+      throw new Refusal("the chain provider answered 502 to /submittx");
+    }
+    return submit(hex);
+  };
+  await assert.rejects(
+    pay(
+      { ...deps(world, approverBy(owner)), ...quick },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(paymentId);
+      assert.ok(error.message.includes(paymentId), error.message);
+      assert.match(error.message, /may still confirm/);
+      assert.doesNotMatch(
+        error.message,
+        /not sent|nothing was (built or )?sent|no payment was (built or )?(sent|submitted)/,
+      );
+      return true;
+    },
+  );
+});
+
+test("a merge that is submitted and not seen confirmed is reported as such, and no payment is said to be submitted", async () => {
+  const world = await worldOf();
+  let mergeId: string | undefined;
+  const submit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    mergeId ??= idOf(hex);
+    return submit(hex);
+  };
+  withConfirmations(world, (id) => (id === mergeId ? 0 : undefined));
+  let asked = 0;
+  await assert.rejects(
+    pay(
+      {
+        ...deps(world, { approve: async (t) => (asked++, owner.sign(t)) }),
+        ...quick,
+      },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(mergeId);
+      assert.ok(error.message.includes(mergeId), error.message);
+      assert.match(error.message, /not yet known to be confirmed/);
+      assert.match(error.message, /no payment was submitted/);
+      return true;
+    },
+  );
+  assert.equal(asked, 0);
+});
+
+test("a refusal after a merge does not claim the wallet holds the merge output, which may be gone", async () => {
+  const world = await worldOf();
+  seenAfterTheMerge(world, () => []);
+  await assert.rejects(
+    pay(deps(world, approverBy(owner)), {
+      to: destination,
+      amount: 3_000_000n,
+    }),
+    (error: Error) => {
+      assert.doesNotMatch(error.message, /now holds|still holds/);
+      assert.match(error.message, /was confirmed/);
+      return true;
+    },
+  );
 });
