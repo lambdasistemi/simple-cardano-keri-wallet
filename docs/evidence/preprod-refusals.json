@@ -1,7 +1,7 @@
 {
   "network": "preprod",
-  "confirmedPayment": "45a668d44c9c4defff9de95ccaef43d0ac30df370dafaf182896ccd9bb2395ac",
-  "signedText": "{\"domain\":\"simple-cardano-keri-wallet/unlock/1\",\"spend\":\"6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de#1\",\"payment\":4000000,\"to\":\"addr_test1vzdqjmt98smx8my6f5uum0szghuy8ff2hep2e64a9w2pehgnv4mdx\",\"change\":8000000}",
+  "confirmedPayment": "fb0f9ff390d02bb517b1c9372b71ee74f9abb68d4c87fd54812a1a7a4e0eaac4",
+  "signedText": "{\"domain\":\"simple-cardano-keri-wallet/unlock/1\",\"spend\":\"1fe9b8bfb5a6ebc44eea499606b5d5b16c01e292661e398217565d818d5e669c#0\",\"payment\":4000000,\"to\":\"addr_test1vzdqjmt98smx8my6f5uum0szghuy8ff2hep2e64a9w2pehgnv4mdx\",\"change\":15000000}",
   "checkpointOutput": "43515e75f5b670c95fb0b0f3d2d19c0a14bb4f405f6a2c382c895083614b55bd#0",
   "evaluations": [
     {
@@ -14,8 +14,8 @@
               "purpose": "spend"
             },
             "budget": {
-              "memory": 3827745,
-              "cpu": 1229616831
+              "memory": 3827248,
+              "cpu": 1229459932
             }
           }
         ]
@@ -69,7 +69,7 @@
             },
             {
               "validator": {
-                "index": 1,
+                "index": 2,
                 "purpose": "spend"
               },
               "error": {
@@ -95,8 +95,8 @@
               "purpose": "spend"
             },
             "budget": {
-              "memory": 3827745,
-              "cpu": 1229616831
+              "memory": 3827248,
+              "cpu": 1229459932
             }
           }
         ]

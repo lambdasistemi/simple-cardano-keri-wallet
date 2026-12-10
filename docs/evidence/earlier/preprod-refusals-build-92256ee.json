@@ -1,0 +1,131 @@
+{
+  "network": "preprod",
+  "confirmedPayment": "45a668d44c9c4defff9de95ccaef43d0ac30df370dafaf182896ccd9bb2395ac",
+  "signedText": "{\"domain\":\"simple-cardano-keri-wallet/unlock/1\",\"spend\":\"6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de#1\",\"payment\":4000000,\"to\":\"addr_test1vzdqjmt98smx8my6f5uum0szghuy8ff2hep2e64a9w2pehgnv4mdx\",\"change\":8000000}",
+  "checkpointOutput": "43515e75f5b670c95fb0b0f3d2d19c0a14bb4f405f6a2c382c895083614b55bd#0",
+  "evaluations": [
+    {
+      "label": "the confirmed payment, unchanged: the control, which must pass",
+      "answer": {
+        "result": [
+          {
+            "validator": {
+              "index": 0,
+              "purpose": "spend"
+            },
+            "budget": {
+              "memory": 3827745,
+              "cpu": 1229616831
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "the same payment signed over the same text by another key",
+      "answer": {
+        "error": {
+          "code": 3010,
+          "message": "Some scripts of the transactions terminated with error(s).",
+          "data": [
+            {
+              "validator": {
+                "index": 0,
+                "purpose": "spend"
+              },
+              "error": {
+                "code": 3012,
+                "message": "Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.",
+                "data": {
+                  "validationError": "An error has occurred:\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\nCaused by: (error)",
+                  "traces": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "two wallet outputs spent under the one signature",
+      "answer": {
+        "error": {
+          "code": 3010,
+          "message": "Some scripts of the transactions terminated with error(s).",
+          "data": [
+            {
+              "validator": {
+                "index": 0,
+                "purpose": "spend"
+              },
+              "error": {
+                "code": 3012,
+                "message": "Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.",
+                "data": {
+                  "validationError": "An error has occurred:\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\nCaused by: (error)",
+                  "traces": []
+                }
+              }
+            },
+            {
+              "validator": {
+                "index": 1,
+                "purpose": "spend"
+              },
+              "error": {
+                "code": 3012,
+                "message": "Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.",
+                "data": {
+                  "validationError": "An error has occurred:\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\nCaused by: (error)",
+                  "traces": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "the same payment reading a copy of the checkpoint, unchanged: the control of the substitution, which must pass",
+      "answer": {
+        "result": [
+          {
+            "validator": {
+              "index": 0,
+              "purpose": "spend"
+            },
+            "budget": {
+              "memory": 3827745,
+              "cpu": 1229616831
+            }
+          }
+        ]
+      }
+    },
+    {
+      "label": "the same payment reading the copy of the checkpoint with its datum marked frozen",
+      "answer": {
+        "error": {
+          "code": 3010,
+          "message": "Some scripts of the transactions terminated with error(s).",
+          "data": [
+            {
+              "validator": {
+                "index": 0,
+                "purpose": "spend"
+              },
+              "error": {
+                "code": 3012,
+                "message": "Some of the scripts failed to evaluate to a positive outcome. The field 'data.validationError' informs about the nature of the error, and 'data.traces' lists all the execution traces collected during the script execution.",
+                "data": {
+                  "validationError": "An error has occurred:\nThe machine terminated because of an error, either from a built-in function or from an explicit use of 'error'.\nCaused by: (error)",
+                  "traces": []
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

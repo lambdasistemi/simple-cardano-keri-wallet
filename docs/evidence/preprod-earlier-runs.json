@@ -1,0 +1,20 @@
+{
+  "note": "Earlier runs on preprod, each labelled with the build whose --version line was recorded for it. The guide relies on the last run only.",
+  "runs": [
+    {
+      "build": "sckw 0.1.0 (commit a564838)",
+      "merge": "41327e8dab55c14427da64137d45c4d89e7d7312ec586e3fd6204f286fe2a3ca",
+      "payment": "bb1120cb59ba243845426a90ae3a5f10ce2e0923b54395ac81dafe7de3a87ad9",
+      "refusals": "earlier/preprod-refusals-build-a564838.json"
+    },
+    {
+      "build": "sckw 0.1.0 (commit 4d68c61)",
+      "payment": "6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de"
+    },
+    {
+      "build": "sckw 0.1.0 (commit 92256ee)",
+      "payment": "45a668d44c9c4defff9de95ccaef43d0ac30df370dafaf182896ccd9bb2395ac",
+      "refusals": "earlier/preprod-refusals-build-92256ee.json"
+    }
+  ]
+}
