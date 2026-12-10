@@ -1,0 +1,34 @@
+site_name: Simple Cardano KERI wallet
+site_description: A Cardano wallet that only a KERI identity can unlock
+site_url: https://lambdasistemi.github.io/simple-cardano-keri-wallet/
+repo_url: https://github.com/lambdasistemi/simple-cardano-keri-wallet
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.top
+    - content.code.copy
+
+nav:
+  - Home: index.md
+  - What the wallet does: what-the-wallet-does.md
+
+markdown_extensions:
+  - admonition
+  - tables
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

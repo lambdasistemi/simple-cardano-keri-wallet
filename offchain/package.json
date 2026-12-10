@@ -1,0 +1,24 @@
+{
+  "name": "simple-cardano-keri-wallet",
+  "version": "0.1.0",
+  "description": "The simple Cardano KERI wallet command line",
+  "type": "module",
+  "bin": {
+    "sckw": "dist/src/cli.js"
+  },
+  "files": [
+    "dist/src"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "tsc && node --test dist/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
