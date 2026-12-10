@@ -187,6 +187,62 @@ test a_payment_to_another_address_is_refused() {
   )
 }
 
+/// The payment moved by `delta` lovelace and the change by the opposite amount: the value of the outputs is the
+/// same, so the exact-change rule has nothing to refuse and only the signed text can.
+fn value_moved(v: TextVector, delta: Int) -> Scenario {
+  let s = fixture.signed(v)
+  let change = when v.change is {
+    Some(c) -> c
+    None -> 0
+  }
+  let moved_payment = v.payment_lovelace + delta
+  let moved_change = change - delta
+  let outputs = [
+    fixture.lovelace_output(v.payment_address, moved_payment),
+    fixture.lovelace_output(fixture.wallet(), moved_change),
+    fixture.lovelace_output(fixture.fee_payer(), 1_700_000),
+  ]
+  Scenario {
+    ..s,
+    outputs,
+    redeemer: Signed {
+      signature: v.signature,
+      payment_index: 0,
+      change_index: Some(1),
+    },
+  }
+}
+
+test value_moved_from_the_change_to_the_payment_is_refused() {
+  let all = list.filter(
+    published(),
+    fn(v) {
+      when v.change is {
+        Some(c) -> c >= 2
+        None -> False
+      }
+    },
+  )
+  and {
+    list.length(all) >= 4,
+    list.all(
+      all,
+      fn(v) { accepts(fixture.signed(v)) && !accepts(value_moved(v, 1)) },
+    ),
+  }
+}
+
+test value_moved_from_the_payment_to_the_change_is_refused() {
+  let all = list.filter(published(), fn(v) { v.payment_lovelace >= 2 })
+  and {
+    list.length(all) >= 6,
+    list.all(
+      all,
+      fn(v) { accepts(fixture.signed(v)) && !accepts(value_moved(v, -1)) },
+    ),
+  }
+}
+
 test a_change_of_another_amount_is_refused() {
   every_vector_with_change_refuses(
     fn(v, s) {
@@ -1028,6 +1084,27 @@ test the_enumerated_merges_reach_both_accepted_and_refused_cases() {
 }
 
 // ====================================================== cost of the branches
+
+// The same transactions built and not run: what a cost test costs before the script runs.
+test cost_baseline_signed() {
+  expect [v, ..] = published()
+  expect Some(_) = list.head(fixture.transaction(fixture.signed(v)).inputs)
+  True
+}
+
+test cost_baseline_merge_two() {
+  expect Some(_) = list.head(
+    fixture.transaction(fixture.merge(2, 5_000_000)).inputs,
+  )
+  True
+}
+
+test cost_baseline_merge_ten() {
+  expect Some(_) = list.head(
+    fixture.transaction(fixture.merge(10, 5_000_000)).inputs,
+  )
+  True
+}
 
 test cost_signed_branch() {
   expect [v, ..] = published()

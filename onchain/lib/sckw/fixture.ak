@@ -143,8 +143,18 @@ pub fn representative(p: Parameters) -> Token {
   )
 }
 
+/// Another identifier, well formed and unlike the wallet's: same length, other code and other characters.
+pub fn other_identifier() -> ByteArray {
+  bytearray.concat("F", bytearray.drop(parameters().identifier, 1))
+}
+
 pub fn checkpoint_with(datum: Data, quantity: Int) -> Output {
-  let p = parameters()
+  checkpoint_of(parameters(), datum, quantity)
+}
+
+/// A checkpoint output for the registry and credential of the parameters, holding `quantity` of the
+/// representative asset the parameters' identifier has.
+pub fn checkpoint_of(p: Parameters, datum: Data, quantity: Int) -> Output {
   let Token { policy, name } = representative(p)
   let value = if quantity == 0 {
     assets.from_lovelace(2_000_000)
@@ -364,18 +374,25 @@ pub fn refused_references() -> List<(ByteArray, List<Input>)> {
       [reference(0, checkpoint_with(pending_datum(p.identifier), 1))],
     ),
     (
-      "another identifier",
+      "another identifier in the datum of the wallet's checkpoint",
       [
         reference(
           0,
           checkpoint_with(
-            live_datum(
-              bytearray.concat("F", bytearray.drop(p.identifier, 1)),
-              born_at,
-              False,
-              False,
-              signer_keys(),
-            ),
+            live_datum(other_identifier(), born_at, False, False, signer_keys()),
+            1,
+          ),
+        ),
+      ],
+    ),
+    (
+      "the checkpoint of another identifier",
+      [
+        reference(
+          0,
+          checkpoint_of(
+            Parameters { ..p, identifier: other_identifier() },
+            live_datum(other_identifier(), born_at, False, False, signer_keys()),
             1,
           ),
         ),
