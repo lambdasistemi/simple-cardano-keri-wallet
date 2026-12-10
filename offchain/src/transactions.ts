@@ -1,5 +1,15 @@
+import * as C from "@emurgo/cardano-serialization-lib-nodejs";
+import { blake2b } from "@noble/hashes/blake2b";
 import type { ChainOutput, ChainParameters, Tip } from "./chain/chain.js";
-import type { StakePart, WalletParameters } from "./layouts/wallet-address.js";
+import { fromHex, hex } from "./layouts/bytes.js";
+import { encodePlutusData } from "./layouts/plutus-data.js";
+import { redeemer as redeemerData } from "./layouts/redeemer.js";
+import {
+  parametersData,
+  type StakePart,
+  type WalletParameters,
+} from "./layouts/wallet-address.js";
+import { applyData } from "./layouts/uplc.js";
 
 /** What the program knows of the wallet it spends from. */
 export type WalletContext = {
@@ -34,28 +44,255 @@ export type Unsigned = {
 /** The execution budget the script is given while building; evaluation tells the real one. */
 export type Budget = { memory: bigint; steps: bigint };
 
-export const buildMerge = (
-  _facts: Facts,
-  _merged: ChainOutput[],
-  _budget?: Budget,
-): Unsigned => {
-  throw new Error("not implemented: buildMerge");
+/** What a script is allowed to cost, until evaluation says what it does cost: the ceiling the cost check holds the script to. */
+const placeholderBudget: Budget = { memory: 8_750_000n, steps: 5_000_000_000n };
+
+/** A vault output that can pay a fee: nothing but ADA, and no datum or script. */
+export const isPlainAda = (o: ChainOutput): boolean =>
+  o.assets.length === 0 &&
+  o.datum === undefined &&
+  o.referenceScript === undefined;
+
+const big = (n: bigint | number): C.BigNum => C.BigNum.from_str(n.toString());
+
+const fraction = (price: number): C.UnitInterval => {
+  const [whole = "0", decimals = ""] = price
+    .toFixed(12)
+    .replace(/0+$/, "")
+    .split(".");
+  const denominator = 10n ** BigInt(decimals.length);
+  return C.UnitInterval.new(big(BigInt(whole + decimals)), big(denominator));
 };
 
-export const buildPayment = (
-  _facts: Facts,
-  _spent: ChainOutput,
-  _payment: { to: string; amount: bigint },
-  _signature: Uint8Array,
-  _budget?: Budget,
+const valueOf = (o: {
+  lovelace: bigint;
+  assets: ChainOutput["assets"];
+}): C.Value => {
+  const value = C.Value.new(big(o.lovelace));
+  if (o.assets.length > 0) {
+    const multi = C.MultiAsset.new();
+    for (const a of o.assets) {
+      const policy = C.ScriptHash.from_hex(a.policy);
+      const assets = multi.get(policy) ?? C.Assets.new();
+      assets.insert(C.AssetName.new(fromHex(a.name)), big(a.quantity));
+      multi.insert(policy, assets);
+    }
+    value.set_multiasset(multi);
+  }
+  return value;
+};
+
+const inputOf = (o: ChainOutput): C.TransactionInput =>
+  C.TransactionInput.new(
+    C.TransactionHash.from_hex(o.reference.transactionId),
+    o.reference.index,
+  );
+
+/** The smallest ADA an output of this address and value must hold under the parameters. */
+export const minimumLovelace = (
+  chain: ChainParameters,
+  output: { address: string; assets: ChainOutput["assets"] },
+): bigint => {
+  const probe = C.TransactionOutput.new(
+    C.Address.from_bech32(output.address),
+    valueOf({ lovelace: 1_000_000_000n, assets: output.assets }),
+  );
+  return BigInt(
+    C.min_ada_for_output(
+      probe,
+      C.DataCost.new_coins_per_byte(big(chain.coinsPerUtxoByte)),
+    ).to_str(),
+  );
+};
+
+const costModels = (chain: ChainParameters): C.Costmdls => {
+  const model = C.CostModel.new();
+  chain.plutusV3CostModel.forEach((cost, at) =>
+    model.set(at, C.Int.from_str(String(cost))),
+  );
+  const all = C.Costmdls.new();
+  all.insert(C.Language.new_plutus_v3(), model);
+  return all;
+};
+
+const builderFor = (facts: Facts): C.TransactionBuilder => {
+  const p = facts.chain;
+  const config = C.TransactionBuilderConfigBuilder.new()
+    .fee_algo(C.LinearFee.new(big(p.minFeeA), big(p.minFeeB)))
+    .pool_deposit(big(500_000_000n))
+    .key_deposit(big(2_000_000n))
+    .max_value_size(p.maxValueSize)
+    .max_tx_size(p.maxTransactionSize)
+    .coins_per_utxo_byte(big(p.coinsPerUtxoByte))
+    .ex_unit_prices(
+      C.ExUnitPrices.new(fraction(p.priceMemory), fraction(p.priceSteps)),
+    )
+    .ref_script_coins_per_byte(fraction(p.refScriptFeePerByte))
+    .build();
+  return C.TransactionBuilder.new(config);
+};
+
+/** The script with the wallet's parameters applied, which must be the script the wallet address commits to. */
+const appliedScript = (wallet: WalletContext): C.PlutusScript => {
+  const bytes = applyData(
+    fromHex(wallet.compiledCode),
+    encodePlutusData(parametersData(wallet.parameters)),
+  );
+  const script = C.PlutusScript.new_v3(bytes);
+  const credential = C.Address.from_bech32(wallet.address)
+    .payment_cred()
+    ?.to_scripthash()
+    ?.to_hex();
+  if (hex(blake2b(Uint8Array.of(3, ...bytes), { dkLen: 28 })) !== credential)
+    throw new Error(
+      "the script built from the blueprint is not the script of the wallet address",
+    );
+  return script;
+};
+
+const dataOf = (data: ReturnType<typeof redeemerData>): C.PlutusData =>
+  C.PlutusData.from_bytes(encodePlutusData(data));
+
+const spendWitness = (
+  script: C.PlutusScript,
+  data: ReturnType<typeof redeemerData>,
+  budget: Budget,
+): C.PlutusWitness =>
+  C.PlutusWitness.new_without_datum(
+    script,
+    C.Redeemer.new(
+      C.RedeemerTag.new_spend(),
+      big(0),
+      dataOf(data),
+      C.ExUnits.new(big(budget.memory), big(budget.steps)),
+    ),
+  );
+
+/** Pay the fee and stand as collateral from the vault's own plain ADA outputs; the rest goes back to the vault. */
+const fundFromVault = (builder: C.TransactionBuilder, facts: Facts): void => {
+  const address = C.Address.from_bech32(facts.vault.address);
+  const plain = facts.vault.outputs
+    .filter(isPlainAda)
+    .sort((a, b) => Number(b.lovelace - a.lovelace));
+  const largest = plain[0];
+  if (largest === undefined)
+    throw new Error(
+      "the vault holds no plain ADA output to pay the fee and stand as collateral",
+    );
+  const collateral = C.TxInputsBuilder.new();
+  collateral.add_regular_input(address, inputOf(largest), valueOf(largest));
+  builder.set_collateral(collateral);
+  let paying = 0n;
+  for (const o of plain) {
+    builder.add_regular_input(address, inputOf(o), valueOf(o));
+    paying += o.lovelace;
+    if (paying >= 5_000_000n) break;
+  }
+};
+
+const finish = (builder: C.TransactionBuilder, facts: Facts): C.Transaction => {
+  builder.set_validity_start_interval_bignum(big(facts.tip.slot));
+  builder.set_ttl_bignum(big(facts.tip.slot + 3600));
+  builder.calc_script_data_hash(costModels(facts.chain));
+  builder.add_change_if_needed(C.Address.from_bech32(facts.vault.address));
+  return builder.build_tx();
+};
+
+const unsignedOf = (
+  tx: C.Transaction,
+  extra: Pick<Unsigned, "paymentIndex" | "changeIndex">,
+): Unsigned => ({
+  hex: tx.to_hex(),
+  id: C.FixedTransaction.new_from_body_bytes(tx.body().to_bytes())
+    .transaction_hash()
+    .to_hex(),
+  fee: BigInt(tx.body().fee().to_str()),
+  ...extra,
+});
+
+/** Fold ADA-only outputs of the wallet into one, with no signature: the script accepts any merge that loses nothing. */
+export const buildMerge = (
+  facts: Facts,
+  merged: ChainOutput[],
+  budget: Budget = placeholderBudget,
 ): Unsigned => {
-  throw new Error("not implemented: buildPayment");
+  const builder = builderFor(facts);
+  const script = appliedScript(facts.wallet);
+  const wallet = C.Address.from_bech32(facts.wallet.address);
+  const inputs = C.TxInputsBuilder.new();
+  for (const o of merged)
+    inputs.add_plutus_script_input(
+      spendWitness(script, redeemerData({ kind: "merge" }), budget),
+      inputOf(o),
+      valueOf(o),
+    );
+  builder.set_inputs(inputs);
+  const total = merged.reduce((n, o) => n + o.lovelace, 0n);
+  builder.add_output(C.TransactionOutput.new(wallet, C.Value.new(big(total))));
+  fundFromVault(builder, facts);
+  return unsignedOf(finish(builder, facts), {});
+};
+
+/** A signed spend: one wallet output, the payment, the change back to the wallet, the checkpoint read as a reference input. */
+export const buildPayment = (
+  facts: Facts,
+  spent: ChainOutput,
+  payment: { to: string; amount: bigint },
+  signature: Uint8Array,
+  budget: Budget = placeholderBudget,
+): Unsigned => {
+  const builder = builderFor(facts);
+  const script = appliedScript(facts.wallet);
+  const rest = spent.lovelace - payment.amount;
+  const change = rest > 0n || spent.assets.length > 0;
+  const form = redeemerData({
+    kind: "signed",
+    signature,
+    paymentIndex: 0,
+    ...(change ? { changeIndex: 1 } : {}),
+  });
+  const inputs = C.TxInputsBuilder.new();
+  inputs.add_plutus_script_input(
+    spendWitness(script, form, budget),
+    inputOf(spent),
+    valueOf(spent),
+  );
+  builder.set_inputs(inputs);
+  builder.add_output(
+    C.TransactionOutput.new(
+      C.Address.from_bech32(payment.to),
+      C.Value.new(big(payment.amount)),
+    ),
+  );
+  if (change)
+    builder.add_output(
+      C.TransactionOutput.new(
+        C.Address.from_bech32(spent.address),
+        valueOf({ lovelace: rest, assets: spent.assets }),
+      ),
+    );
+  builder.add_reference_input(inputOf(facts.checkpoint));
+  fundFromVault(builder, facts);
+  return unsignedOf(finish(builder, facts), {
+    paymentIndex: 0,
+    ...(change ? { changeIndex: 1 } : {}),
+  });
 };
 
 /** The same transaction with the vault's witness added, ready to submit. */
 export const signUnsigned = (
-  _unsigned: Unsigned,
-  _witness: { publicKey: Uint8Array; signature: Uint8Array },
+  unsigned: Unsigned,
+  witness: { publicKey: Uint8Array; signature: Uint8Array },
 ): string => {
-  throw new Error("not implemented: signUnsigned");
+  const tx = C.Transaction.from_hex(unsigned.hex);
+  const set = tx.witness_set();
+  const vkeys = C.Vkeywitnesses.new();
+  vkeys.add(
+    C.Vkeywitness.new(
+      C.Vkey.new(C.PublicKey.from_bytes(witness.publicKey)),
+      C.Ed25519Signature.from_bytes(witness.signature),
+    ),
+  );
+  set.set_vkeys(vkeys);
+  return C.Transaction.new(tx.body(), set, tx.auxiliary_data()).to_hex();
 };

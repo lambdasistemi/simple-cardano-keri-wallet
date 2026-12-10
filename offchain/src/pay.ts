@@ -1,10 +1,25 @@
-import type { Chain } from "./chain/chain.js";
-import type { Vault } from "./vault.js";
-import type {
+import { createPublicKey, verify } from "node:crypto";
+import * as C from "@emurgo/cardano-serialization-lib-nodejs";
+import type { Chain, ChainOutput, Evaluation } from "./chain/chain.js";
+import { checkpointHolder } from "./balance.js";
+import { describeCheckpoint, judgeCheckpoint } from "./checkpoint.js";
+import { bech32Decode } from "./layouts/bech32.js";
+import { decodeKey } from "./layouts/cesr.js";
+import { concat, fromHex } from "./layouts/bytes.js";
+import { signedText } from "./layouts/signed-text.js";
+import { Refusal } from "./refusal.js";
+import {
   buildMerge,
   buildPayment,
-  WalletContext,
+  minimumLovelace,
+  isPlainAda,
+  signUnsigned,
+  type Budget,
+  type Facts,
+  type Unsigned,
+  type WalletContext,
 } from "./transactions.js";
+import type { Vault } from "./vault.js";
 
 /** The wallet app that signs: it is shown the text and answers with the 64 bytes of the Ed25519 signature. */
 export type Approver = { approve(text: Uint8Array): Promise<Uint8Array> };
@@ -27,9 +42,265 @@ export type PayDeps = {
 
 export type PayResult = { transactionId: string; merges: string[] };
 
+/** At most this many outputs are folded by one merge: the published cost of a merge is measured up to ten. */
+const mergeWidth = 10;
+/** The margin over the evaluated budget that the declared budget carries. */
+const margin = (n: bigint): bigint => (n * 105n) / 100n;
+const waitLimitMilliseconds = 30 * 60 * 1000;
+
+const checkDestination = (wallet: WalletContext, to: string): void => {
+  let address: C.Address;
+  try {
+    address = C.Address.from_bech32(to);
+  } catch {
+    throw new Refusal(`the destination ${to} is not a bech32 Cardano address`);
+  }
+  if (address.network_id() !== wallet.parameters.network)
+    throw new Refusal(
+      `the destination is on another network than the wallet's (${wallet.parameters.network === 0 ? "a test network" : "mainnet"})`,
+    );
+  const type = bech32Decode(to).bytes[0]! >>> 4;
+  if (type === 4 || type === 5)
+    throw new Refusal(
+      "the destination has a pointer stake part, which the wallet's script cannot write into the signed text, so it cannot be paid: use a base or enterprise address",
+    );
+  try {
+    signedText({
+      spent: { transactionId: "0".repeat(64), index: 0 },
+      paymentAddress: to,
+      paymentLovelace: 1n,
+    });
+  } catch (error) {
+    throw new Refusal(
+      `the destination cannot be paid: ${(error as Error).message}`,
+    );
+  }
+};
+
+const sorted = (outputs: ChainOutput[]): ChainOutput[] =>
+  [...outputs].sort((a, b) =>
+    a.lovelace === b.lovelace ? 0 : a.lovelace > b.lovelace ? -1 : 1,
+  );
+
+const insufficient = <T>(build: () => T): T => {
+  try {
+    return build();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/insufficient|not enough|balance/i.test(message))
+      throw new Refusal(
+        "the vault's ADA cannot cover the fee and the collateral: send more ADA to the vault's address",
+      );
+    throw error;
+  }
+};
+
 export const pay = async (
-  _deps: PayDeps,
-  _request: { to: string; amount: bigint },
+  deps: PayDeps,
+  request: { to: string; amount: bigint },
 ): Promise<PayResult> => {
-  throw new Error("not implemented: pay");
+  const { chain, vault, wallet, approver, report } = deps;
+  const builders = deps.builders ?? { buildMerge, buildPayment };
+  const poll = deps.pollMilliseconds ?? 10_000;
+  const parameters = wallet.parameters;
+  const vaultAddress = vault.address(parameters.network);
+  const sleep = (ms: number) =>
+    new Promise<void>((done) => setTimeout(done, ms));
+
+  /** Everything a transaction is built from, read fresh. */
+  const gather = async (): Promise<{
+    facts: Facts;
+    usable: ReturnType<typeof judgeCheckpoint>;
+  }> => {
+    const [params, tip, holder, vaultOutputs] = [
+      await chain.parameters(),
+      await chain.tip(),
+      await checkpointHolder(chain, wallet),
+      await chain.outputsAt(vaultAddress),
+    ];
+    const usable = judgeCheckpoint(holder, parameters, tip.timeMilliseconds);
+    return {
+      usable,
+      facts: {
+        wallet,
+        chain: params,
+        tip,
+        vault: { address: vaultAddress, outputs: vaultOutputs },
+        checkpoint: holder as ChainOutput,
+      },
+    };
+  };
+
+  const evaluated = async (
+    build: (budget?: Budget) => Unsigned,
+    what: string,
+  ): Promise<Unsigned> => {
+    const first = insufficient(() => build());
+    const evaluation: Evaluation = await chain.evaluate(first.hex);
+    if (!evaluation.ok)
+      throw new Refusal(`the script refuses the ${what}: ${evaluation.reason}`);
+    const memory = evaluation.budgets.reduce(
+      (n, b) => (b.memory > n ? b.memory : n),
+      0n,
+    );
+    const steps = evaluation.budgets.reduce(
+      (n, b) => (b.steps > n ? b.steps : n),
+      0n,
+    );
+    return insufficient(() =>
+      build({ memory: margin(memory), steps: margin(steps) }),
+    );
+  };
+
+  const confirm = async (
+    id: string,
+    wanted: (outputs: ChainOutput[]) => boolean,
+  ): Promise<void> => {
+    const until = Date.now() + waitLimitMilliseconds;
+    while (
+      (await chain.confirmations(id)) < 1 ||
+      !wanted(await chain.outputsAt(wallet.address))
+    ) {
+      if (Date.now() > until)
+        throw new Refusal(
+          `the transaction ${id} is not confirmed after 30 minutes: look it up before trying again`,
+        );
+      await sleep(poll);
+    }
+  };
+
+  const submit = async (unsigned: Unsigned): Promise<string> => {
+    const signed = signUnsigned(unsigned, vault.witness(fromHex(unsigned.id)));
+    const id = await chain.submit(signed);
+    if (id !== unsigned.id)
+      throw new Refusal(
+        `the provider accepted transaction ${id}, not the one built (${unsigned.id})`,
+      );
+    return id;
+  };
+
+  // ---------------------------------------------------------------- plan everything that can be refused before anything is sent
+
+  checkDestination(wallet, request.to);
+  if (request.amount <= 0n)
+    throw new Refusal("the amount must be more than zero lovelace");
+  const start = await gather();
+  if (!start.usable.usable)
+    throw new Refusal(
+      `the identity's checkpoint does not allow a payment: ${describeCheckpoint(start.usable)}`,
+    );
+  if (!start.facts.vault.outputs.some(isPlainAda))
+    throw new Refusal(
+      `the vault holds no plain ADA output to pay the fee: send ADA to ${vaultAddress}`,
+    );
+  const minimumPayment = minimumLovelace(start.facts.chain, {
+    address: request.to,
+    assets: [],
+  });
+  if (request.amount < minimumPayment)
+    throw new Refusal(
+      `the payment of ${request.amount} lovelace is below the minimum of ${minimumPayment} lovelace an output must hold`,
+    );
+  const adaOnly = (await chain.outputsAt(wallet.address)).filter(
+    (o) => o.assets.length === 0,
+  );
+  const total = adaOnly.reduce((n, o) => n + o.lovelace, 0n);
+  if (request.amount > total)
+    throw new Refusal(
+      `the wallet can pay at most ${total} lovelace now: only its ADA-only outputs are spent, and they hold ${total}`,
+    );
+  const rest = total - request.amount;
+  const minimumChange = minimumLovelace(start.facts.chain, {
+    address: wallet.address,
+    assets: [],
+  });
+  if (rest !== 0n && rest < minimumChange)
+    throw new Refusal(
+      `the change of ${rest} lovelace would be below the minimum of ${minimumChange} an output must hold: pay exactly ${total} or at most ${total - minimumChange} lovelace`,
+    );
+
+  // ---------------------------------------------------------------- fold the ADA-only outputs into one, then sign
+
+  const merges: string[] = [];
+  for (let current = adaOnly; current.length > 1; ) {
+    const batch = sorted(current).slice(0, mergeWidth);
+    const { facts } = await gather();
+    const unsigned = await evaluated(
+      (budget) => builders.buildMerge(facts, batch, budget),
+      "merge",
+    );
+    report(`merging ${batch.length} outputs of the wallet into one`);
+    const id = await submit(unsigned);
+    merges.push(id);
+    report(`merge transaction ${id} submitted; waiting for it to confirm`);
+    await confirm(id, (outputs) =>
+      outputs.some((o) => o.reference.transactionId === id),
+    );
+    current = (await chain.outputsAt(wallet.address)).filter(
+      (o) => o.assets.length === 0,
+    );
+  }
+
+  const spent = sorted(
+    (await chain.outputsAt(wallet.address)).filter(
+      (o) => o.assets.length === 0,
+    ),
+  )[0]!;
+  const text = signedText({
+    spent: spent.reference,
+    paymentAddress: request.to,
+    paymentLovelace: request.amount,
+    ...(spent.lovelace > request.amount
+      ? { changeLovelace: spent.lovelace - request.amount }
+      : {}),
+  });
+  report(
+    `asking the wallet app to sign: ${Buffer.from(text).toString("utf8")}`,
+  );
+  const signature = await approver.approve(text);
+
+  // ---------------------------------------------------------------- the signature is checked before anything is built
+
+  const now = await gather();
+  if (!now.usable.usable)
+    throw new Refusal(
+      `the identity's checkpoint no longer allows a payment: ${describeCheckpoint(now.usable)}`,
+    );
+  if (signature.length !== 64)
+    throw new Refusal(
+      `the wallet app's answer is ${signature.length} bytes, not the 64 bytes of an Ed25519 signature`,
+    );
+  const key = decodeKey(now.usable.key);
+  const verifies = verify(
+    null,
+    text,
+    createPublicKey({
+      key: Buffer.from(concat(fromHex("302a300506032b6570032100"), key)),
+      format: "der",
+      type: "spki",
+    }),
+    signature,
+  );
+  if (!verifies)
+    throw new Refusal(
+      `the signature does not verify under the identity's current key ${now.usable.key.slice(0, 8)}… held by its checkpoint: the wallet app signed with another key or another identity; nothing was built or sent`,
+    );
+
+  const unsigned = await evaluated(
+    (budget) =>
+      builders.buildPayment(
+        now.facts,
+        spent,
+        { to: request.to, amount: request.amount },
+        signature,
+        budget,
+      ),
+    "payment",
+  );
+  const transactionId = await submit(unsigned);
+  report(
+    `payment transaction ${transactionId} submitted; waiting for it to confirm`,
+  );
+  await confirm(transactionId, () => true);
+  return { transactionId, merges };
 };
