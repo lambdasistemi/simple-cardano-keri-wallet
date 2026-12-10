@@ -7,6 +7,7 @@ import {
   bech32DecodeWords,
   bech32Encode,
   bech32EncodeWords,
+  checksumBySymbols,
 } from "../src/layouts/bech32.js";
 import { fromHex, hex, utf8 } from "../src/layouts/bytes.js";
 import { decodeKey, decodeSignature, encodeKey } from "../src/layouts/cesr.js";
@@ -317,4 +318,26 @@ test("a signed spend carries the signature and the output positions, the change 
   assert.throws(() =>
     redeemer({ kind: "signed", signature, paymentIndex: -1 }),
   );
+});
+
+// ------------------------------------------------------------------ the on-chain checksum
+
+test("the checksum computed by symbols and tables is the bech32 checksum", () => {
+  let seed = 12345;
+  const next = (n: number): number => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed % n;
+  };
+  for (let round = 0; round < 300; round++) {
+    const hrp = round % 2 === 0 ? "addr" : "addr_test";
+    const words = Array.from({ length: 1 + next(100) }, () => next(32));
+    const expected = bech32EncodeWords({ hrp, words }).slice(-6);
+    const charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+    assert.equal(
+      checksumBySymbols(hrp, words)
+        .map((w) => charset[w])
+        .join(""),
+      expected,
+    );
+  }
 });

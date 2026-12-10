@@ -1,21 +1,51 @@
 import { concat } from "./bytes.js";
 
-// Just enough of the flat encoding of Untyped Plutus Core to apply one data constant to a program
-// the way `aiken blueprint apply` does: the program's own bits are copied unchanged between a new
-// application tag and the constant, so the result is the program Aiken would write.
+// Just enough of the flat encoding of Untyped Plutus Core to apply one data constant to a program the way
+// `aiken blueprint apply` does: the program is read into a term tree and written again under a new
+// application node. The bits cannot simply be copied behind a new tag, because byte strings are padded to a
+// byte boundary and moving them by one tag moves their padding.
 
-class Bits {
+type Type = { tag: number } | { list: Type } | { pair: [Type, Type] };
+
+type Value = bigint | Uint8Array | boolean | null | Value[] | [Value, Value];
+
+type Term =
+  | { kind: "var"; index: bigint }
+  | { kind: "delay" | "lambda" | "force"; body: Term }
+  | { kind: "apply"; function: Term; argument: Term }
+  | { kind: "constant"; tags: number[]; value: Value }
+  | { kind: "error" }
+  | { kind: "builtin"; id: number }
+  | { kind: "constr"; index: bigint; fields: Term[] }
+  | { kind: "case"; scrutinee: Term; branches: Term[] };
+
+const typeOf = (tags: number[]): Type => {
+  const parse = (at: number): [Type, number] => {
+    const tag = tags[at];
+    if (tag === undefined) throw new Error("flat: truncated type");
+    if (tag !== 7) return [{ tag }, at + 1];
+    if (tags[at + 1] === 5) {
+      const [element, next] = parse(at + 2);
+      return [{ list: element }, next];
+    }
+    if (tags[at + 1] === 7 && tags[at + 2] === 6) {
+      const [first, afterFirst] = parse(at + 3);
+      const [second, next] = parse(afterFirst);
+      return [{ pair: [first, second] }, next];
+    }
+    throw new Error("flat: unknown type application");
+  };
+  return parse(0)[0];
+};
+
+class Reader {
   pos = 0;
   constructor(readonly bytes: Uint8Array) {}
 
-  at(position: number): number {
-    const byte = this.bytes[position >>> 3];
-    if (byte === undefined) throw new Error("flat: past the end");
-    return (byte >>> (7 - (position & 7))) & 1;
-  }
-
   bit(): number {
-    return this.at(this.pos++);
+    const byte = this.bytes[this.pos >>> 3];
+    if (byte === undefined) throw new Error("flat: past the end");
+    return (byte >>> (7 - (this.pos++ & 7))) & 1;
   }
 
   take(count: number): number {
@@ -35,116 +65,28 @@ class Bits {
     }
   }
 
-  /** The filler `0*1` up to the next byte boundary. */
   filler(): void {
     while (this.bit() === 0) continue;
     if (this.pos % 8 !== 0) throw new Error("flat: filler does not end a byte");
   }
 
-  blocks(): void {
-    for (let size = this.take(8); size > 0; size = this.take(8))
-      this.pos += size * 8;
+  byteString(): Uint8Array {
+    this.filler();
+    const chunks: Uint8Array[] = [];
+    for (let size = this.take(8); size > 0; size = this.take(8)) {
+      chunks.push(Uint8Array.from({ length: size }, () => this.take(8)));
+    }
+    return concat(...chunks);
+  }
+
+  list<T>(item: () => T): T[] {
+    const items: T[] = [];
+    while (this.bit() === 1) items.push(item());
+    return items;
   }
 }
 
-type Type =
-  | "integer"
-  | "bytes"
-  | "unit"
-  | "bool"
-  | "data"
-  | { list: Type }
-  | { pair: [Type, Type] };
-
-const parseType = (tags: number[], at: number): [Type, number] => {
-  switch (tags[at]) {
-    case 0:
-      return ["integer", at + 1];
-    case 1:
-    case 2:
-    case 9:
-    case 10:
-    case 11:
-      return ["bytes", at + 1];
-    case 3:
-      return ["unit", at + 1];
-    case 4:
-      return ["bool", at + 1];
-    case 8:
-      return ["data", at + 1];
-    case 7:
-      if (tags[at + 1] === 5) {
-        const [element, next] = parseType(tags, at + 2);
-        return [{ list: element }, next];
-      }
-      if (tags[at + 1] === 7 && tags[at + 2] === 6) {
-        const [first, afterFirst] = parseType(tags, at + 3);
-        const [second, next] = parseType(tags, afterFirst);
-        return [{ pair: [first, second] }, next];
-      }
-      throw new Error("flat: unknown type application");
-    default:
-      throw new Error(`flat: unknown type tag ${tags[at]}`);
-  }
-};
-
-const skipValue = (r: Bits, type: Type): void => {
-  if (type === "integer") r.natural();
-  else if (type === "bytes" || type === "data") {
-    r.filler();
-    r.blocks();
-  } else if (type === "bool") r.bit();
-  else if (type === "unit") return;
-  else if ("list" in type) while (r.bit() === 1) skipValue(r, type.list);
-  else {
-    skipValue(r, type.pair[0]);
-    skipValue(r, type.pair[1]);
-  }
-};
-
-const skipList = (r: Bits): void => {
-  while (r.bit() === 1) skipTerm(r);
-};
-
-const skipTerm = (r: Bits): void => {
-  switch (r.take(4)) {
-    case 0:
-      r.natural();
-      return;
-    case 1:
-    case 2:
-    case 5:
-      skipTerm(r);
-      return;
-    case 3:
-      skipTerm(r);
-      skipTerm(r);
-      return;
-    case 4: {
-      const tags: number[] = [];
-      while (r.bit() === 1) tags.push(r.take(4));
-      skipValue(r, parseType(tags, 0)[0]);
-      return;
-    }
-    case 6:
-      return;
-    case 7:
-      r.take(7);
-      return;
-    case 8:
-      r.natural();
-      skipList(r);
-      return;
-    case 9:
-      skipTerm(r);
-      skipList(r);
-      return;
-    default:
-      throw new Error("flat: unknown term tag");
-  }
-};
-
-class BitWriter {
+class Writer {
   private bytes: number[] = [];
   private used = 0;
 
@@ -157,8 +99,35 @@ class BitWriter {
     }
   }
 
+  natural(value: bigint): void {
+    let rest = value;
+    do {
+      const group = Number(rest & 0x7fn);
+      rest >>= 7n;
+      this.bits(rest > 0n ? group | 0x80 : group, 8);
+    } while (rest > 0n);
+  }
+
   filler(): void {
     this.bits(1, 8 - (this.used % 8));
+  }
+
+  byteString(bytes: Uint8Array): void {
+    this.filler();
+    for (let at = 0; at < bytes.length; at += 255) {
+      const chunk = bytes.subarray(at, at + 255);
+      this.bits(chunk.length, 8);
+      for (const byte of chunk) this.bits(byte, 8);
+    }
+    this.bits(0, 8);
+  }
+
+  list<T>(items: T[], item: (value: T) => void): void {
+    for (const value of items) {
+      this.bits(1, 1);
+      item(value);
+    }
+    this.bits(0, 1);
   }
 
   result(): Uint8Array {
@@ -166,24 +135,142 @@ class BitWriter {
   }
 }
 
+const readValue = (r: Reader, type: Type): Value => {
+  if ("list" in type) return r.list(() => readValue(r, type.list));
+  if ("pair" in type)
+    return [readValue(r, type.pair[0]), readValue(r, type.pair[1])];
+  switch (type.tag) {
+    case 0:
+      return r.natural();
+    case 1:
+    case 2:
+    case 8:
+    case 9:
+    case 10:
+      return r.byteString();
+    case 3:
+      return null;
+    case 4:
+      return r.bit() === 1;
+    default:
+      throw new Error(`flat: unknown constant type ${type.tag}`);
+  }
+};
+
+const writeValue = (w: Writer, type: Type, value: Value): void => {
+  if ("list" in type)
+    return w.list(value as Value[], (item) => writeValue(w, type.list, item));
+  if ("pair" in type) {
+    const [first, second] = value as [Value, Value];
+    writeValue(w, type.pair[0], first);
+    return writeValue(w, type.pair[1], second);
+  }
+  switch (type.tag) {
+    case 0:
+      return w.natural(value as bigint);
+    case 3:
+      return;
+    case 4:
+      return w.bits(value ? 1 : 0, 1);
+    default:
+      return w.byteString(value as Uint8Array);
+  }
+};
+
+const readTerm = (r: Reader): Term => {
+  switch (r.take(4)) {
+    case 0:
+      return { kind: "var", index: r.natural() };
+    case 1:
+      return { kind: "delay", body: readTerm(r) };
+    case 2:
+      return { kind: "lambda", body: readTerm(r) };
+    case 3: {
+      const fn = readTerm(r);
+      return { kind: "apply", function: fn, argument: readTerm(r) };
+    }
+    case 4: {
+      const tags = r.list(() => r.take(4));
+      return { kind: "constant", tags, value: readValue(r, typeOf(tags)) };
+    }
+    case 5:
+      return { kind: "force", body: readTerm(r) };
+    case 6:
+      return { kind: "error" };
+    case 7:
+      return { kind: "builtin", id: r.take(7) };
+    case 8: {
+      const index = r.natural();
+      return { kind: "constr", index, fields: r.list(() => readTerm(r)) };
+    }
+    case 9: {
+      const scrutinee = readTerm(r);
+      return { kind: "case", scrutinee, branches: r.list(() => readTerm(r)) };
+    }
+    default:
+      throw new Error("flat: unknown term tag");
+  }
+};
+
+const writeTerm = (w: Writer, t: Term): void => {
+  switch (t.kind) {
+    case "var":
+      w.bits(0, 4);
+      return w.natural(t.index);
+    case "delay":
+      w.bits(1, 4);
+      return writeTerm(w, t.body);
+    case "lambda":
+      w.bits(2, 4);
+      return writeTerm(w, t.body);
+    case "apply":
+      w.bits(3, 4);
+      writeTerm(w, t.function);
+      return writeTerm(w, t.argument);
+    case "constant":
+      w.bits(4, 4);
+      w.list(t.tags, (tag) => w.bits(tag, 4));
+      return writeValue(w, typeOf(t.tags), t.value);
+    case "force":
+      w.bits(5, 4);
+      return writeTerm(w, t.body);
+    case "error":
+      return w.bits(6, 4);
+    case "builtin":
+      w.bits(7, 4);
+      return w.bits(t.id, 7);
+    case "constr":
+      w.bits(8, 4);
+      w.natural(t.index);
+      return w.list(t.fields, (field) => writeTerm(w, field));
+    case "case":
+      w.bits(9, 4);
+      writeTerm(w, t.scrutinee);
+      return w.list(t.branches, (branch) => writeTerm(w, branch));
+  }
+};
+
 const cborBytes = (payload: Uint8Array): Uint8Array => {
   const n = payload.length;
   const head =
-    n < 24 ? [0x40 | n] : n < 256 ? [0x58, n] : [0x59, n >>> 8, n & 255];
+    n < 24
+      ? [0x40 | n]
+      : n < 256
+        ? [0x58, n]
+        : n < 65536
+          ? [0x59, n >>> 8, n & 255]
+          : [0x5a, n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
   return concat(Uint8Array.from(head), payload);
 };
 
 const unCborBytes = (wrapped: Uint8Array): Uint8Array => {
   const info = (wrapped[0] ?? 0) & 31;
-  const size = info < 24 ? 0 : info === 24 ? 1 : info === 25 ? 2 : -1;
+  const size =
+    info < 24 ? 0 : info === 24 ? 1 : info === 25 ? 2 : info === 26 ? 4 : -1;
   if ((wrapped[0] ?? 0) >>> 5 !== 2 || size < 0)
     throw new Error("compiled code is not a CBOR byte string");
-  const length =
-    size === 0
-      ? info
-      : size === 1
-        ? wrapped[1]!
-        : wrapped[1]! * 256 + wrapped[2]!;
+  let length = size === 0 ? info : 0;
+  for (let i = 0; i < size; i++) length = length * 256 + wrapped[1 + i]!;
   const payload = wrapped.subarray(1 + size, 1 + size + length);
   if (payload.length !== length || 1 + size + length !== wrapped.length)
     throw new Error("compiled code length");
@@ -198,25 +285,17 @@ export const applyData = (
   compiledCode: Uint8Array,
   dataCbor: Uint8Array,
 ): Uint8Array => {
-  const flat = unCborBytes(compiledCode);
-  const r = new Bits(flat);
-  for (let i = 0; i < 3; i++) r.natural();
-  const start = r.pos;
-  skipTerm(r);
-  const end = r.pos;
-  const w = new BitWriter();
-  for (let i = 0; i < start; i++) w.bits(r.at(i), 1);
-  w.bits(0b0011, 4);
-  for (let i = start; i < end; i++) w.bits(r.at(i), 1);
-  w.bits(0b0100, 4);
-  w.bits(0b1_1000_0, 6);
-  w.filler();
-  for (let at = 0; at < dataCbor.length; at += 255) {
-    const chunk = dataCbor.subarray(at, at + 255);
-    w.bits(chunk.length, 8);
-    for (const byte of chunk) w.bits(byte, 8);
-  }
-  w.bits(0, 8);
+  const r = new Reader(unCborBytes(compiledCode));
+  const version = [r.natural(), r.natural(), r.natural()];
+  const program = readTerm(r);
+  r.filler();
+  const w = new Writer();
+  for (const part of version) w.natural(part);
+  writeTerm(w, {
+    kind: "apply",
+    function: program,
+    argument: { kind: "constant", tags: [8], value: dataCbor },
+  });
   w.filler();
   return cborBytes(w.result());
 };

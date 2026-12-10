@@ -1021,8 +1021,9 @@ test the_enumerated_merges_reach_both_accepted_and_refused_cases() {
   )
   and {
     list.length(all) == 4 * 2 * 3 * 2 * 2 * 2,
-    list.length(accepted) >= 3,
-    list.length(accepted) < list.length(all),
+    // Only the shapes with no token anywhere, one output back, no datum, the plain address and a surplus of
+    // zero or one lovelace pass: two of the 192.
+    list.length(accepted) == 2,
   }
 }
 

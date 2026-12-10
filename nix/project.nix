@@ -54,6 +54,11 @@ let
         node ${vectorsCli} aiken --vectors $src/docs/vectors --fixtures $src/fixtures/preprod > $out
       '';
 
+  # The tables of the on-chain bech32 checksum, written by the layout code that defines it.
+  bech32Tables = pkgs.runCommand "bech32_tables.ak" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+    node ${vectorsCli} tables > $out
+  '';
+
   # onchain/ with its dependencies where Aiken looks for downloaded packages, the pinned release
   # modules in its library and the generated vectors, so that nothing is fetched while a check runs.
   onchainStaged =
@@ -71,6 +76,7 @@ let
           "cp ${cardano-keri}/onchain/lib/cardano_keri/${module}.ak $out/lib/cardano_keri/${module}.ak"
         ) pinnedModules}
         cp ${vectorsModule} $out/lib/sckw/vectors.ak
+        cp ${bech32Tables} $out/lib/sckw/bech32_tables.ak
 
         # One conformance test per row of the release's corpus, the rows read out of the corpus module
         # itself: a row added by a later release is tested without anyone editing a list.

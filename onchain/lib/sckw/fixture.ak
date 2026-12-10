@@ -38,7 +38,8 @@ pub fn wallet_with_stake(stake: ByteArray) -> Address {
 
 /// The preprod wallet's parameters, as the vectors record them.
 pub fn parameters() -> Parameters {
-  vectors.live_checkpoint().parameters
+  expect [first, ..] = vectors.address_vectors()
+  first.parameters
 }
 
 /// The parameters of a text vector's network; the registry is the preprod one.
@@ -369,7 +370,7 @@ pub fn refused_references() -> List<(ByteArray, List<Input>)> {
           0,
           checkpoint_with(
             live_datum(
-              bytearray.concat("E", bytearray.drop(p.identifier, 1)),
+              bytearray.concat("F", bytearray.drop(p.identifier, 1)),
               born_at,
               False,
               False,

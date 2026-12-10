@@ -7,3 +7,4 @@ onchain/build/
 onchain/lib/cardano_keri/
 onchain/aiken.lock
 onchain/lib/sckw/vectors.ak
+onchain/lib/sckw/bech32_tables.ak

@@ -91,3 +91,50 @@ export const bech32Decode = (
 
 export const bech32Encode = (hrp: string, bytes: Uint8Array): string =>
   bech32EncodeWords({ hrp, words: regroup([...bytes], 8, 5, true) });
+
+/**
+ * The tables the on-chain checksum uses: the checksum state is six five-bit symbols, so the exclusive or of
+ * two symbols is one byte of a 32 x 32 table, and the generator constants selected by the top symbol are
+ * one row of a 32 x 6 table.
+ */
+export const symbolTables = (): { xor: Uint8Array; generator: Uint8Array } => {
+  const xor = new Uint8Array(32 * 32);
+  for (let a = 0; a < 32; a++)
+    for (let b = 0; b < 32; b++) xor[a * 32 + b] = a ^ b;
+  const generator = new Uint8Array(32 * 6);
+  for (let top = 0; top < 32; top++) {
+    let combined = 0;
+    generators.forEach((g, i) => {
+      if ((top >>> i) & 1) combined ^= g;
+    });
+    for (let s = 0; s < 6; s++)
+      generator[top * 6 + s] = (combined >>> (5 * (5 - s))) & 31;
+  }
+  return { xor, generator };
+};
+
+/** The checksum words computed the way the script does, with the tables and no integer exclusive or. */
+export const checksumBySymbols = (hrp: string, words: number[]): number[] => {
+  const { xor, generator } = symbolTables();
+  let state = [0, 0, 0, 0, 0, 1];
+  for (const w of [...expand(hrp), ...words, 0, 0, 0, 0, 0, 0]) {
+    const [top, a, b, c, d, e] = state as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const row = (s: number): number => generator[top * 6 + s]!;
+    state = [
+      xor[a * 32 + row(0)]!,
+      xor[b * 32 + row(1)]!,
+      xor[c * 32 + row(2)]!,
+      xor[d * 32 + row(3)]!,
+      xor[e * 32 + row(4)]!,
+      xor[w * 32 + row(5)]!,
+    ];
+  }
+  return [...state.slice(0, 5), xor[state[5]! * 32 + 1]!];
+};
