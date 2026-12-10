@@ -105,6 +105,8 @@ type Sent = {
   id: string;
   kind: "merge" | "payment";
   state: "attempted" | "submitted" | "confirmed";
+  /** After this slot (at this time) the transaction can no longer be included. */
+  validUntil: { slot: number; time: string };
 };
 
 /**
@@ -113,13 +115,15 @@ type Sent = {
  */
 const sentence = (s: Sent, explorer?: (id: string) => string): string => {
   const look = explorer ? ` at ${explorer(s.id)}` : "";
+  const until = `slot ${s.validUntil.slot} (${s.validUntil.time})`;
+  const clearance = `check it${look}; approve again only after that time, once it shows no such transaction`;
   if (s.state === "attempted")
-    return `the outcome of the ${s.kind} ${s.id} is unknown: check it${look} before approving again`;
+    return `the outcome of the ${s.kind} ${s.id} is unknown: it can still land until ${until}; ${clearance}`;
   if (s.kind === "merge")
     return s.state === "confirmed"
       ? `the merge ${s.id} was confirmed`
-      : `the merge ${s.id} was submitted and is not yet known to be confirmed`;
-  return `the payment ${s.id} was submitted and may still confirm: check it${look} before approving again`;
+      : `the merge ${s.id} was submitted and is not yet known to be confirmed: it can still land until ${until}; ${clearance}`;
+  return `the payment ${s.id} was submitted and may still confirm until ${until}: ${clearance}`;
 };
 
 /** A refusal, followed by exactly what already happened: each transaction's id and how far it is known to have got. */
@@ -240,10 +244,18 @@ const run = async (
     kind: Sent["kind"],
   ): Promise<string> => {
     const signed = signUnsigned(unsigned, vault.witness(fromHex(unsigned.id)));
-    const record: Sent = { id: unsigned.id, kind, state: "attempted" };
+    const record: Sent = {
+      id: unsigned.id,
+      kind,
+      state: "attempted",
+      validUntil: {
+        slot: unsigned.validUntilSlot,
+        time: unsigned.validUntilTime,
+      },
+    };
     sent.push(record);
     report(
-      `submitting ${unsigned.id}${deps.explorer ? ` (${deps.explorer(unsigned.id)})` : ""}`,
+      `submitting ${unsigned.id}${deps.explorer ? ` (${deps.explorer(unsigned.id)})` : ""}, valid until slot ${unsigned.validUntilSlot} (${unsigned.validUntilTime})`,
     );
     const id = await chain.submit(signed);
     if (id !== unsigned.id)

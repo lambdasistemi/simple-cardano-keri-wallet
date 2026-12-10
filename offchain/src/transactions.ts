@@ -39,7 +39,16 @@ export type Unsigned = {
   paymentIndex?: number;
   changeIndex?: number;
   fee: bigint;
+  /** The slot after which the transaction can no longer be included, and the time that slot is. */
+  validUntilSlot: number;
+  validUntilTime: string;
 };
+
+/**
+ * How long a transaction can still be included once it is built, in slots (one second each). Short, because it is the time a person
+ * must wait before it is safe to approve again after a reply was lost: a transaction cannot land after this bound.
+ */
+export const validityWindowSlots = 1200;
 
 /** The execution budget the script is given while building; evaluation tells the real one. */
 export type Budget = { memory: bigint; steps: bigint };
@@ -200,7 +209,7 @@ const fundFromVault = (builder: C.TransactionBuilder, facts: Facts): void => {
 
 const finish = (builder: C.TransactionBuilder, facts: Facts): C.Transaction => {
   builder.set_validity_start_interval_bignum(big(facts.tip.slot));
-  builder.set_ttl_bignum(big(facts.tip.slot + 3600));
+  builder.set_ttl_bignum(big(facts.tip.slot + validityWindowSlots));
   builder.calc_script_data_hash(costModels(facts.chain));
   builder.add_change_if_needed(C.Address.from_bech32(facts.vault.address));
   return builder.build_tx();
@@ -208,15 +217,25 @@ const finish = (builder: C.TransactionBuilder, facts: Facts): C.Transaction => {
 
 const unsignedOf = (
   tx: C.Transaction,
+  facts: Facts,
   extra: Pick<Unsigned, "paymentIndex" | "changeIndex">,
-): Unsigned => ({
-  hex: tx.to_hex(),
-  id: C.FixedTransaction.new_from_body_bytes(tx.body().to_bytes())
-    .transaction_hash()
-    .to_hex(),
-  fee: BigInt(tx.body().fee().to_str()),
-  ...extra,
-});
+): Unsigned => {
+  const validUntilSlot = Number(tx.body().ttl_bignum()!.to_str());
+  return {
+    hex: tx.to_hex(),
+    id: C.FixedTransaction.new_from_body_bytes(tx.body().to_bytes())
+      .transaction_hash()
+      .to_hex(),
+    fee: BigInt(tx.body().fee().to_str()),
+    validUntilSlot,
+    validUntilTime: new Date(
+      facts.tip.timeMilliseconds + (validUntilSlot - facts.tip.slot) * 1000,
+    )
+      .toISOString()
+      .replace(".000", ""),
+    ...extra,
+  };
+};
 
 /** Fold ADA-only outputs of the wallet into one, with no signature: the script accepts any merge that loses nothing. */
 export const buildMerge = (
@@ -238,7 +257,7 @@ export const buildMerge = (
   const total = merged.reduce((n, o) => n + o.lovelace, 0n);
   builder.add_output(C.TransactionOutput.new(wallet, C.Value.new(big(total))));
   fundFromVault(builder, facts);
-  return unsignedOf(finish(builder, facts), {});
+  return unsignedOf(finish(builder, facts), facts, {});
 };
 
 /** A signed spend: one wallet output, the payment, the change back to the wallet, the checkpoint read as a reference input. */
@@ -281,7 +300,7 @@ export const buildPayment = (
     );
   builder.add_reference_input(inputOf(facts.checkpoint));
   fundFromVault(builder, facts);
-  return unsignedOf(finish(builder, facts), {
+  return unsignedOf(finish(builder, facts), facts, {
     paymentIndex: 0,
     ...(change ? { changeIndex: 1 } : {}),
   });

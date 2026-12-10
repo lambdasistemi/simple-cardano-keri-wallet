@@ -1214,7 +1214,7 @@ for (const kind of ["merge", "payment"] as const) {
           error.message,
         );
         assert.ok(error.message.includes(explorer(failed)), error.message);
-        assert.match(error.message, /before approving again/);
+        assert.match(error.message, /approve again only after that time/);
         assert.doesNotMatch(
           error.message,
           /not sent|nothing was (built or )?sent|no payment was (built or )?sent/,
@@ -1255,3 +1255,67 @@ for (const kind of ["merge", "payment"] as const) {
     );
   });
 }
+
+// ------------------------------------------------------------------ the time after which a transaction can no longer land
+
+test("the validity bound printed beside each id is the bound of the transaction handed over, in slots and in time", async () => {
+  const world = await worldOf();
+  const tip = await world.chain.tip();
+  const lines: string[] = [];
+  await pay(
+    {
+      ...deps(world, approverBy(owner)),
+      report: (l: string) => lines.push(l),
+      explorer,
+    },
+    { to: destination, amount: 3_000_000n },
+  );
+  assert.equal(world.submitted.length, 2);
+  world.submitted.forEach((hex, i) => {
+    const slot = Number(
+      C.Transaction.from_hex(hex).body().ttl_bignum()!.to_str(),
+    );
+    assert.ok(
+      slot > tip.slot && slot <= tip.slot + 1200,
+      `transaction ${i} is valid until slot ${slot}, tip ${tip.slot}`,
+    );
+    const time = new Date(tip.timeMilliseconds + (slot - tip.slot) * 1000)
+      .toISOString()
+      .replace(".000", "");
+    const line = lines.find(
+      (l) => l.startsWith("submitting ") && l.includes(idOf(hex)),
+    )!;
+    assert.ok(line.includes(`valid until slot ${slot}`), line);
+    assert.ok(line.includes(time), `${line} does not name ${time}`);
+  });
+});
+
+test("a refusal about a transaction of unknown outcome says after what time it can no longer land", async () => {
+  const world = await worldOf();
+  const tip = await world.chain.tip();
+  let ttl: number | undefined;
+  const submit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    if (world.submitted.length === 1) {
+      ttl = Number(C.Transaction.from_hex(hex).body().ttl_bignum()!.to_str());
+      throw new Error("fetch failed");
+    }
+    return submit(hex);
+  };
+  await assert.rejects(
+    pay(
+      { ...deps(world, approverBy(owner)), explorer },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(ttl);
+      const time = new Date(tip.timeMilliseconds + (ttl - tip.slot) * 1000)
+        .toISOString()
+        .replace(".000", "");
+      assert.ok(error.message.includes(`slot ${ttl}`), error.message);
+      assert.ok(error.message.includes(time), error.message);
+      assert.match(error.message, /only after that time/);
+      return true;
+    },
+  );
+});
