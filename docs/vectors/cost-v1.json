@@ -10,61 +10,61 @@
     {
       "branch": "signed, enterprise destination",
       "harness": {
-        "memory": 4219720,
-        "steps": 1374621627
+        "memory": 4198556,
+        "steps": 1366906475
       },
       "transaction": {
         "memory": 582082,
         "steps": 203493118
       },
       "script": {
-        "memory": 3637638,
-        "steps": 1171128509
+        "memory": 3616474,
+        "steps": 1163413357
       }
     },
     {
       "branch": "signed, base address destination with a stake part, change carrying tokens",
       "harness": {
-        "memory": 5920855,
-        "steps": 1863245845
+        "memory": 5899691,
+        "steps": 1855530693
       },
       "transaction": {
         "memory": 723340,
         "steps": 244393387
       },
       "script": {
-        "memory": 5197515,
-        "steps": 1618852458
+        "memory": 5176351,
+        "steps": 1611137306
       }
     },
     {
       "branch": "merge of two outputs",
       "harness": {
-        "memory": 272552,
-        "steps": 96400401
+        "memory": 273352,
+        "steps": 96528401
       },
       "transaction": {
         "memory": 80020,
         "steps": 24129360
       },
       "script": {
-        "memory": 192532,
-        "steps": 72271041
+        "memory": 193332,
+        "steps": 72399041
       }
     },
     {
       "branch": "merge of ten outputs",
       "harness": {
-        "memory": 790888,
-        "steps": 283264729
+        "memory": 791688,
+        "steps": 283392729
       },
       "transaction": {
         "memory": 214724,
         "steps": 60926984
       },
       "script": {
-        "memory": 576164,
-        "steps": 222337745
+        "memory": 576964,
+        "steps": 222465745
       }
     }
   ]

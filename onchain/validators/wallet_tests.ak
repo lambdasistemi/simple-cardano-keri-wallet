@@ -3,7 +3,7 @@
 
 use aiken/collection/list
 use aiken/primitive/bytearray
-use cardano/address.{Script}
+use cardano/address.{Address, Script}
 use cardano/assets
 use cardano/transaction.{
   DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference,
@@ -538,6 +538,59 @@ test a_change_goes_back_to_the_full_address_of_the_spent_output() {
 /// A signed payment to another instance of the wallet that also merges that instance's outputs into the
 /// payment output: the merge rule of the destination is satisfied by an output that is also the payment, so the
 /// builder would keep what the payment was meant to deliver.
+/// Two wallet instances sign the same payment to the same destination. One transaction that spends both outputs and
+/// has a single payment output would be accepted by both scripts, and its builder would keep the payment.
+test two_wallets_cannot_share_one_payment_output() {
+  expect [v, ..] = list.filter(published(), fn(v) { v.change == None })
+  let alice = fixture.signed(v)
+  let carol_wallet = Address {
+    payment_credential: Script(
+      #"4444444444444444444444444444444444444444444444444444444444",
+    ),
+    stake_credential: None,
+  }
+  let carol_input = fixture.wallet_input(
+    9,
+    fixture.lovelace_output(carol_wallet, v.payment_lovelace),
+  )
+  let together = Scenario {
+    ..alice,
+    inputs: list.concat(alice.inputs, [carol_input]),
+  }
+  and {
+    accepts(alice),
+    // Carol's script would accept the same shared output: the refusal is Alice's script's alone.
+    !accepts(together),
+  }
+}
+
+test an_input_of_an_unrelated_script_refuses_the_signed_spend() {
+  every_vector_refuses(
+    fn(_v, s) {
+      Scenario {
+        ..s,
+        inputs: list.concat(
+          s.inputs,
+          [
+            fixture.wallet_input(
+              9,
+              fixture.lovelace_output(
+                Address {
+                  payment_credential: Script(
+                    #"4444444444444444444444444444444444444444444444444444444444",
+                  ),
+                  stake_credential: None,
+                },
+                1_000_000,
+              ),
+            ),
+          ],
+        ),
+      }
+    },
+  )
+}
+
 test a_payment_to_a_wallet_is_refused_when_the_transaction_also_spends_that_wallets_outputs() {
   let all = list.filter(
     published(),

@@ -9,7 +9,7 @@ use aiken/collection/list
 use aiken/crypto.{verify_ed25519_signature}
 use aiken/interval.{Finite}
 use aiken/primitive/bytearray
-use cardano/address.{Address, Script}
+use cardano/address.{Script, VerificationKey}
 use cardano/assets.{Value}
 use cardano/transaction.{Input, NoDatum, Output, OutputReference, Transaction}
 use sckw/checkpoint_key.{checkpoint_key}
@@ -51,18 +51,23 @@ fn change_is_exact(spent: Output, change: Output, change_lovelace: Int) -> Bool 
   }
 }
 
-// Nothing else the transaction spends may sit at the payment's address. An output the destination spends in the
-// same transaction, a merge of its own outputs included, could be the very output that is counted as this
-// payment, and whoever builds the transaction would keep what the payment was meant to deliver.
-fn spends_from_destination(
+// Every other input is locked by a key. Another script's spend in the same transaction could share this payment
+// output: two wallets that signed the same payment to the same destination would both be satisfied by one output
+// of that amount, and whoever builds the transaction would keep it; a destination that is a wallet whose outputs the
+// transaction merges is the same case. Inputs locked by a key take no part in anyone's payment.
+fn only_keys_besides(
   inputs: List<Input>,
   spent_reference: OutputReference,
-  destination: Address,
 ) -> Bool {
-  list.any(
+  list.all(
     inputs,
     fn(input) {
-      input.output_reference != spent_reference && input.output.address.payment_credential == destination.payment_credential
+      input.output_reference == spent_reference || when
+        input.output.address.payment_credential
+      is {
+        VerificationKey(_) -> True
+        Script(_) -> False
+      }
     },
   )
 }
@@ -136,11 +141,6 @@ fn signed_with_time(
               }
               and {
                 consistent,
-                !spends_from_destination(
-                  transaction.inputs,
-                  spent_reference,
-                  payment.address,
-                ),
                 bytearray.length(signature) == 64,
                 when
                   signed_text(
@@ -217,13 +217,7 @@ validator wallet(parameters: Parameters) {
           Script(script) ->
             when redeemer is {
               Signed { signature, payment_index, change_index } ->
-                // Exactly one output of this script is spent: a second one could share the payment.
-                list.length(
-                  list.filter(
-                    list.map(transaction.inputs, fn(input) { input.output }),
-                    at_script(script),
-                  ),
-                ) == 1 && signed_spend(
+                only_keys_besides(transaction.inputs, own_reference) && signed_spend(
                   parameters,
                   spent,
                   own_reference,

@@ -23,7 +23,7 @@ code. The positions are indices into the transaction's outputs.
 ```mermaid
 flowchart TB
     spend["Spend of an output at the wallet"] --> form{"Redeemer"}
-    form -->|"signed"| one{"Only one input at this script?"}
+    form -->|"signed"| one{"Every other input locked by a key?"}
     one -->|"yes"| time{"Lower validity bound finite?"}
     time -->|"yes"| exact{"Payment and change exact?"}
     exact -->|"yes"| key{"One consumable checkpoint with one current key?"}
@@ -41,12 +41,10 @@ flowchart TB
 
 A signed spend is accepted when all of this holds:
 
-- Exactly one input of the transaction is at the wallet's script, whatever its stake part.
+- The spent output is the only input of the transaction locked by a script, whatever its stake part: every other input is locked by a key.
+  Another script's spend in the same transaction could share this payment output, so no payment of this wallet can be met by it.
 - The transaction has a lower validity bound, and that bound is "now" for the checkpoint.
 - The payment output holds exactly the named lovelace and nothing else: no token, no datum, no reference script.
-- No other input of the transaction sits at the payment address's payment credential. Without this rule, a payment to
-  another instance of the wallet could be met by the output that instance's own merge produces in the same
-  transaction, and the builder would keep what the payment was meant to deliver.
 - When something returns, one other output goes back to the full address of the spent output with exactly the
   spent value minus the payment, and no datum or reference script. When nothing returns there is no change output.
 - Exactly one reference input is a checkpoint that satisfies the consumer rule of the pinned cardano-keri release
@@ -73,12 +71,13 @@ attempt leaves at least the minimum ADA of an output with the owner, and the nex
 
 ## What was decided
 
-| Decision                                | Chosen                                  | Rejected, and why                                                                                                                                                     |
-| --------------------------------------- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Counting inputs                         | by the script's payment credential      | By full address: two inputs at the same script with different stake parts could share one payment output, and the surplus would go to whoever builds the transaction. |
-| Checking inputs of a merge              | every input at the script, in every run | Only the input being run: a signed input could hide among merge inputs.                                                                                               |
-| Output positions                        | in the redeemer                         | Searching the outputs: more steps for every payment, and the same answer.                                                                                             |
-| A signature over text from the redeemer | refused                                 | Letting the redeemer carry the text: the script could not know the text names what the transaction does.                                                              |
+| Decision                                | Chosen                                     | Rejected, and why                                                                                                                                                                                              |
+| --------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Other scripts in a signed spend         | none: every other input is locked by a key | Only forbidding inputs at the wallet's own script or at the destination: two wallets that signed the same payment to the same destination could still share one payment output, and the builder would keep it. |
+| Counting inputs                         | by the script's payment credential         | By full address: two inputs at the same script with different stake parts could share one payment output, and the surplus would go to whoever builds the transaction.                                          |
+| Checking inputs of a merge              | every input at the script, in every run    | Only the input being run: a signed input could hide among merge inputs.                                                                                                                                        |
+| Output positions                        | in the redeemer                            | Searching the outputs: more steps for every payment, and the same answer.                                                                                                                                      |
+| A signature over text from the redeemer | refused                                    | Letting the redeemer carry the text: the script could not know the text names what the transaction does.                                                                                                       |
 
 ## Cost
 
