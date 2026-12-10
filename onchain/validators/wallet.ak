@@ -29,14 +29,6 @@ fn plain(output: Output) -> Bool {
   output.datum == NoDatum && output.reference_script == None
 }
 
-fn output_at(outputs: List<Output>, index: Int) -> Option<Output> {
-  if index < 0 {
-    None
-  } else {
-    list.at(outputs, index)
-  }
-}
-
 // The payment: exactly the named lovelace and nothing else, at the address the text names.
 fn payment_lovelace(payment: Output) -> Option<Int> {
   let lovelace = assets.lovelace_of(payment.value)
@@ -94,7 +86,7 @@ fn signed_with_time(
   transaction: Transaction,
   now: Int,
 ) -> Bool {
-  when output_at(transaction.outputs, payment_index) is {
+  when list.at(transaction.outputs, payment_index) is {
     None -> False
     Some(payment) ->
       when payment_lovelace(payment) is {
@@ -107,7 +99,7 @@ fn signed_with_time(
               if index == payment_index {
                 None
               } else {
-                when output_at(transaction.outputs, index) is {
+                when list.at(transaction.outputs, index) is {
                   Some(change) ->
                     if change_is_exact(spent, change, rest) {
                       Some(Some(rest))
