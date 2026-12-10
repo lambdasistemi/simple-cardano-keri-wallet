@@ -1,5 +1,7 @@
 # User guide
 
+| Payment of 3 ADA, with 12 ADA back, made by the final build of the program (commit 4d68c61), with one output and so no merge | [6cd9254c…](https://preprod.cexplorer.io/tx/6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de) | fee 919,574 lovelace, 9,970 bytes |
+
 ## Who this is for
 
 You hold a KERI identity in the Veridian wallet and have registered it on Cardano with `ckeri`. You want a Cardano address whose
