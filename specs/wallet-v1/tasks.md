@@ -18,13 +18,13 @@
 
 ## Command line
 
-- [ ] settings-and-vault: `singular.json`, the wallet settings file, the age vault, passphrase without echo
+- [x] settings-and-vault: `singular.json`, the wallet settings file, the age vault, passphrase without echo
 - [ ] balance-command
 - [ ] merge-transaction
-- [ ] pay-command: link, signature check before building, evaluation, submission
+- [x] pay-command: link, signature check before building, evaluation, submission
 
 ## Preprod acceptance
 
-- [ ] preprod-payment: one confirmed payment from the registered Veridian identity
-- [ ] preprod-refusals: wrong key, two outputs under one signature, frozen checkpoint
-- [ ] user-guide: install, configure, balance, pay, with the transaction links
+- [x] preprod-payment: one confirmed payment from the registered Veridian identity
+- [x] preprod-refusals: wrong key, two outputs under one signature, frozen checkpoint
+- [x] user-guide: install, configure, balance, pay, with the transaction links
