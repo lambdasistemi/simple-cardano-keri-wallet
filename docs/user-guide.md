@@ -1,7 +1,5 @@
 # User guide
 
-| Payment of 3 ADA, with 12 ADA back, made by the final build of the program (commit 4d68c61), with one output and so no merge | [6cd9254c…](https://preprod.cexplorer.io/tx/6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de) | fee 919,574 lovelace, 9,970 bytes |
-
 ## Who this is for
 
 You hold a KERI identity in the Veridian wallet and have registered it on Cardano with `ckeri`. You want a Cardano address whose
@@ -130,7 +128,7 @@ The program plans everything it can refuse before it sends anything: the destina
 ADA-only outputs, and the change against the minimum an output must hold. When the wallet holds several ADA-only outputs it then
 merges them into one and waits until the merge is confirmed, because the text you sign names one output and that output must exist.
 
-This is what it printed on preprod, with the QR code left out:
+This is what the first run printed on preprod, with the QR code left out (the later runs had one output, so they print the same without the merge lines):
 
 ```text
 merging 3 outputs of the wallet into one
@@ -155,20 +153,26 @@ it build the transaction, evaluate it through Koios, sign it with the vault's ke
 
 ## What was recorded on preprod
 
-| What                                                        | Transaction                                                                                                     | Cost                                                                                              |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Merge of three outputs (10, 6 and 4 ADA) into one of 20 ADA | [41327e8d…](https://preprod.cexplorer.io/tx/41327e8dab55c14427da64137d45c4d89e7d7312ec586e3fd6204f286fe2a3ca)   | fee 666,526 lovelace, 9,927 bytes                                                                 |
-| Payment of 5 ADA, with 15 ADA back to the wallet            | [bb1120cb…](https://preprod.cexplorer.io/tx/bb1120cb59ba243845426a90ae3a5f10ce2e0923b54395ac81dafe7de3a87ad9)   | fee 919,232 lovelace, 9,970 bytes; the script used 3,827,248 memory units and 1,229,459,932 steps |
-| The wallet's first outputs                                  | [7f153009…](https://preprod.cexplorer.io/tx/7f15300963d1923b747045965ad8b3ead72b574e9c73fc0741f7404f8cfeb4e6)   |                                                                                                   |
-| The identity's checkpoint                                   | [43515e75…#0](https://preprod.cexplorer.io/tx/43515e75f5b670c95fb0b0f3d2d19c0a14bb4f405f6a2c382c895083614b55bd) | read as a reference input, never spent                                                            |
+Three payments were made, each by the build named, and every one confirmed. `sckw --version` prints the build: the last run is the
+program packaged from the commit that was pushed, `sckw 0.1.0 (commit 92256ee)`.
 
-The script's refusals were recorded as failed evaluations of the real payment and variants of it, through Koios. The inputs of a
-confirmed payment are spent, so each evaluation is given them as additional outputs; the control is the confirmed payment itself,
-which passes with the same cost. The complete answers are in [preprod-refusals.json](evidence/preprod-refusals.json).
+| What                                                                                                                                                        | Transaction                                                                                                     | Cost                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| The wallet's first outputs, 10, 6 and 4 ADA                                                                                                                 | [7f153009…](https://preprod.cexplorer.io/tx/7f15300963d1923b747045965ad8b3ead72b574e9c73fc0741f7404f8cfeb4e6)   |                                                                                                   |
+| First run, by the program as it was before the review repairs (commit a6d514b, with changes not yet committed): the three outputs merged into one of 20 ADA | [41327e8d…](https://preprod.cexplorer.io/tx/41327e8dab55c14427da64137d45c4d89e7d7312ec586e3fd6204f286fe2a3ca)   | fee 666,526 lovelace, 9,927 bytes                                                                 |
+| First run: payment of 5 ADA, 15 ADA back to the wallet                                                                                                      | [bb1120cb…](https://preprod.cexplorer.io/tx/bb1120cb59ba243845426a90ae3a5f10ce2e0923b54395ac81dafe7de3a87ad9)   | fee 919,232 lovelace, 9,970 bytes                                                                 |
+| Second run, commit 4d68c61: payment of 3 ADA, 12 ADA back, one output so no merge                                                                           | [6cd9254c…](https://preprod.cexplorer.io/tx/6cd9254c6dde43396e421704cdb23eefdd1db83d4ab019b4fa435e6955fc75de)   | fee 919,574 lovelace, 9,970 bytes                                                                 |
+| Last run, the pushed commit 92256ee: payment of 4 ADA, 8 ADA back, one output so no merge                                                                   | [45a668d4…](https://preprod.cexplorer.io/tx/45a668d44c9c4defff9de95ccaef43d0ac30df370dafaf182896ccd9bb2395ac)   | fee 919,274 lovelace, 9,970 bytes; the script used 3,827,745 memory units and 1,229,616,831 steps |
+| The identity's checkpoint                                                                                                                                   | [43515e75…#0](https://preprod.cexplorer.io/tx/43515e75f5b670c95fb0b0f3d2d19c0a14bb4f405f6a2c382c895083614b55bd) | read as a reference input, never spent                                                            |
+
+The script's refusals were recorded as failed evaluations of the last payment and of variants of it, through Koios, by the tool of the
+same commit. The inputs of a confirmed payment are spent, so each evaluation is given them as additional outputs; the control is the
+confirmed payment itself, which passes with the same cost. The complete answers are in
+[preprod-refusals.json](evidence/preprod-refusals.json).
 
 | Evaluated                                                           | Answer                                                       |
 | ------------------------------------------------------------------- | ------------------------------------------------------------ |
-| The confirmed payment, unchanged                                    | accepted: the script used 3,827,248 memory units             |
+| The confirmed payment, unchanged                                    | accepted: the script used 3,827,745 memory units             |
 | The same payment signed over the same text by another key           | refused: the script failed to evaluate to a positive outcome |
 | Two wallet outputs spent in one transaction under the one signature | refused, the same way                                        |
 | The same payment reading a copy of the checkpoint, unchanged        | accepted: the control of the substitution                    |
@@ -183,9 +187,20 @@ that one thing right is accepted at the same cost.
 ## A stranger can make a payment fail
 
 Anyone can send an ADA-only output to the wallet address and have it merged with yours. The output a signature names then no longer
-exists, and the payment fails with the program's next read of the chain. This is accepted and documented, not prevented: each attempt
-leaves at least the minimum ADA of an output with you, `sckw pay` merges and asks again, and only a signature by your identity moves
-funds. Nobody can take funds this way; they can make you sign twice.
+exists. If that happens before you approve, `sckw pay` has merged first, and the text names the merged output, so nothing is lost. If
+it happens after you approved, the transaction is refused when it is evaluated or submitted, with a sentence, and nothing of yours
+moves: run `sckw pay` again, which reads the chain again, merges if there are several outputs, and shows you the text of the output
+that exists now. This is accepted and documented, not prevented: each attempt leaves at least the minimum ADA of an output with you,
+and only a signature by your identity moves funds. Nobody can take funds this way; they can make you sign twice.
+
+## When something stops half way
+
+The merge is a transaction of its own and stays on chain even when a later step refuses, for instance a wallet app that does not
+answer in time or a signature by another key. The wallet then holds one output instead of several; the next `sckw pay` finds it,
+merges nothing, and asks you to sign the text of that output. A refusal that comes after a transaction was handed to the provider
+names it by its id and says how far it is known to have got: a merge that was confirmed, a merge not yet known to be confirmed, or a
+payment that may still confirm. In that last case look the payment up on the explorer, or run `sckw balance`, before paying again:
+a payment that was handed to the provider is never reported as unsent.
 
 ## When it refuses
 
@@ -203,6 +218,8 @@ command's help. The ones you will meet:
 | the destination has a pointer stake part                                          | the script cannot write it into the signed text; use a base or enterprise address     |
 | the signature does not verify under the identity's current key                    | the wallet app signed with another key or another identity; nothing was built or sent |
 | the wallet app did not sign within N seconds                                      | run the command again, or raise `--timeout`                                           |
+| the merge M was confirmed; no payment was submitted                               | the merge is done and stays; run the command again                                    |
+| the payment P was submitted and may still confirm                                 | look it up on the explorer or with `sckw balance` before paying again                 |
 
 ## The program's own help
 
