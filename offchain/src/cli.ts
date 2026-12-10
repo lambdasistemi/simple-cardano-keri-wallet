@@ -1,15 +1,95 @@
 #!/usr/bin/env node
-import { usage } from "./usage.js";
+import { readFileSync } from "node:fs";
+import { koios } from "./chain/koios.js";
+import { httpTransport } from "./chain/transport.js";
+import { formatBalance, readBalance } from "./balance.js";
+import {
+  commandHelp,
+  identity,
+  overview,
+  parseArguments,
+  type Command,
+} from "./options.js";
+import { readPassphrase } from "./passphrase.js";
+import { Refusal, UsageError } from "./refusal.js";
+import { resolveSettings } from "./settings.js";
+import { openVault } from "./vault.js";
 
-const args = process.argv.slice(2);
+const version = (
+  JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  ) as { version: string }
+).version;
+const commit = process.env.SCKW_COMMIT || "unknown";
 
-if (args.length === 1 && args[0] === "--help") {
-  process.stdout.write(usage);
-} else {
-  const command = args[0];
-  if (command === "balance" || command === "pay") {
-    process.stderr.write(`sckw ${command}: not available in this version\n\n`);
+const run = async (args: string[]): Promise<void> => {
+  const parsed = parseArguments(args);
+  if (parsed.version)
+    return void process.stdout.write(`${identity(version, commit)}\n`);
+  if (parsed.help) {
+    process.stdout.write(
+      parsed.command
+        ? commandHelp(parsed.command, version, commit)
+        : overview(version, commit),
+    );
+    return;
   }
-  process.stderr.write(usage);
-  process.exitCode = 2;
+  if (parsed.command === undefined) {
+    process.stderr.write(overview(version, commit));
+    process.exitCode = 2;
+    return;
+  }
+  const command: Command = parsed.command;
+  try {
+    const settings = resolveSettings(parsed, process.env, process.cwd(), {
+      vault: command === "pay",
+    });
+    const vault =
+      command === "pay"
+        ? openVault(
+            settings.vault!,
+            await readPassphrase(parsed.values.get("--passphrase-fd")),
+          )
+        : undefined;
+    const chain = koios(httpTransport(settings.koiosUrl));
+    if (command === "balance") {
+      process.stdout.write(
+        formatBalance(await readBalance({ chain, wallet: settings.wallet })),
+      );
+      return;
+    }
+    const { runPay } = await import("./pay-command.js");
+    await runPay({
+      chain,
+      vault: vault!,
+      wallet: settings.wallet,
+      networkMagic: settings.networkMagic,
+      to: parsed.values.get("--to")!,
+      amount: parsed.values.get("--amount")!,
+      timeoutSeconds: Number(parsed.values.get("--timeout") ?? "600"),
+    });
+  } catch (error) {
+    if (error instanceof Refusal)
+      throw new Refusal(`sckw ${command}: ${error.message}`);
+    throw error;
+  }
+};
+
+try {
+  await run(process.argv.slice(2));
+} catch (error) {
+  if (error instanceof UsageError) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 2;
+  } else if (error instanceof Refusal) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  } else {
+    const cause = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`sckw: ${cause.split("\n")[0]}\n`);
+    process.exitCode = 1;
+  }
 }
+
+// A payment leaves sockets of the wallet link and the provider behind; its work is done.
+if (process.argv[2] === "pay") process.exit(process.exitCode ?? 0);

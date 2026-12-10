@@ -167,6 +167,7 @@ let
     ../offchain/src
     ../offchain/test
     ../docs/vectors
+    ../docs/user-guide.md
     ../fixtures
   ];
   offchainRoot = "${offchainSource}/offchain";
@@ -174,19 +175,55 @@ let
   nodeModules = pkgs.importNpmLock.buildNodeModules {
     npmRoot = offchainRoot;
     inherit (pkgs) nodejs;
+    # No dependency's install script runs: they fetch from the network. The tests do not need the native part of WebRTC.
+    derivationArgs.npmRebuildFlags = [ "--ignore-scripts" ];
   };
 
-  sckw = pkgs.buildNpmPackage {
-    pname = "sckw";
-    version = (builtins.fromJSON (builtins.readFile ../offchain/package.json)).version;
+  version = (builtins.fromJSON (builtins.readFile ../offchain/package.json)).version;
+
+  # The source revision this build comes from, as `sckw --version` prints it.
+  commit = self.shortRev or self.dirtyShortRev or "unknown";
+
+  # The prebuilt native part of WebRTC (node-datachannel, version of the lock file), which its install script would fetch.
+  dataChannelBinary = pkgs.fetchurl {
+    url = "https://github.com/murat-dogan/node-datachannel/releases/download/v0.32.3/node-datachannel-v0.32.3-napi-v8-linux-x64.tar.gz";
+    hash = "sha256-QJKvyc1ZSjMm6xvYI9pFKyJ7dC6oIiaJss6m9zRM9no=";
+  };
+
+  sckwNode = pkgs.buildNpmPackage {
+    pname = "sckw-node";
+    inherit version;
     src = offchainRoot;
     npmDeps = pkgs.importNpmLock { npmRoot = offchainRoot; };
     npmConfigHook = pkgs.importNpmLock.npmConfigHook;
+    # The dependencies' install scripts fetch what they need from the network; none may run here. The one native part the
+    # program needs is put in place below.
+    npmFlags = [ "--ignore-scripts" ];
+    npmRebuildFlags = [ "--ignore-scripts" ];
+    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
+    buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+    postInstall = ''
+      tar -xzf ${dataChannelBinary} -C $out/lib/node_modules/simple-cardano-keri-wallet/node_modules/node-datachannel
+    '';
     meta.mainProgram = "sckw";
   };
 
+  # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
+  # The blueprint is built from this package's layouts, so it cannot be inside it.
+  sckw =
+    pkgs.runCommand "sckw-${version}"
+      {
+        nativeBuildInputs = [ pkgs.makeWrapper ];
+        meta.mainProgram = "sckw";
+      }
+      ''
+        makeWrapper ${lib.getExe sckwNode} $out/bin/sckw \
+          --set-default SCKW_BLUEPRINT ${blueprint} \
+          --set SCKW_COMMIT ${commit}
+      '';
+
   # The generator and the layouts, as built into the package.
-  vectorsCli = "${sckw}/lib/node_modules/simple-cardano-keri-wallet/dist/src/vectors/cli.js";
+  vectorsCli = "${sckwNode}/lib/node_modules/simple-cardano-keri-wallet/dist/src/vectors/cli.js";
 
   # A writable copy of the Node package, with the vectors and fixtures beside it and its dependencies in place.
   inOffchainCopy = ''
@@ -323,6 +360,22 @@ let
 
         [ "$status" -eq 0 ] || exit 1
         echo "the release is pinned once and no module of it is committed"
+      '';
+    };
+
+    # The packaged program says what it is, and each command has its own help.
+    sckw-smoke = {
+      runtimeInputs = [
+        sckw
+        pkgs.gnugrep
+        pkgs.coreutils
+      ];
+      text = ''
+        [ "$(sckw --version)" = "sckw ${version} (commit ${commit})" ]
+        [ "$(sckw --help | head -n 1)" = "sckw ${version} (commit ${commit})" ]
+        sckw balance --help | grep -q -- '--koios-url'
+        sckw pay --help | grep -q -- '--passphrase-fd'
+        echo "sckw ${version} (commit ${commit}): the overview and the help of each command answer"
       '';
     };
 

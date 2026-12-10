@@ -1,0 +1,219 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { Parsed } from "./options.js";
+import { settings } from "./options.js";
+import type { StakePart, WalletParameters } from "./layouts/wallet-address.js";
+import { walletAddress } from "./layouts/wallet-address.js";
+import { Refusal } from "./refusal.js";
+import type { WalletContext } from "./transactions.js";
+
+export type Resolved = {
+  koiosUrl: string;
+  networkMagic: number;
+  wallet: WalletContext;
+  /** The vault file, when the command needs one. */
+  vault?: string;
+};
+
+const readJsonObject = (
+  file: string,
+  what: string,
+): Record<string, unknown> => {
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new Refusal(`${what} ${file} cannot be read`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Refusal(`${what} ${file} is not JSON`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Refusal(`${what} ${file} is not one JSON object`);
+  return parsed as Record<string, unknown>;
+};
+
+const hex28 = /^[0-9a-f]{56}$/;
+
+const walletKeys = [
+  "identifier",
+  "state-policy",
+  "seed",
+  "checkpoint-credential",
+  "window-milliseconds",
+  "stake-key",
+  "stake-script",
+];
+
+export const walletFile = (
+  file: string,
+  network: 0 | 1,
+): { parameters: WalletParameters; stake?: StakePart } => {
+  const content = readJsonObject(file, "the wallet settings file");
+  for (const key of Object.keys(content))
+    if (!walletKeys.includes(key))
+      throw new Refusal(`${file} has a key sckw does not read: "${key}"`);
+  const need = (key: string): unknown => {
+    if (
+      content[key] === undefined ||
+      content[key] === null ||
+      content[key] === ""
+    )
+      throw new Refusal(`${file} lacks "${key}"`);
+    return content[key];
+  };
+  const text = (key: string): string => {
+    const value = need(key);
+    if (typeof value !== "string")
+      throw new Refusal(`${file}: "${key}" must be text`);
+    return value;
+  };
+  const seed = /^([0-9a-f]{64})#(\d+)$/.exec(text("seed"));
+  if (!seed)
+    throw new Refusal(
+      `${file}: "seed" is a transaction id in hexadecimal, a #, and an output index`,
+    );
+  const window = need("window-milliseconds");
+  if (typeof window !== "number" || !Number.isSafeInteger(window) || window < 0)
+    throw new Refusal(
+      `${file}: "window-milliseconds" is a whole number, zero or more`,
+    );
+  for (const key of ["state-policy", "checkpoint-credential"])
+    if (!hex28.test(text(key)))
+      throw new Refusal(
+        `${file}: "${key}" is 28 bytes in lowercase hexadecimal`,
+      );
+  let stake: StakePart | undefined;
+  for (const [key, kind] of [
+    ["stake-key", "key"],
+    ["stake-script", "script"],
+  ] as const)
+    if (content[key] !== undefined) {
+      if (stake)
+        throw new Refusal(`${file} names both "stake-key" and "stake-script"`);
+      if (!hex28.test(text(key)))
+        throw new Refusal(
+          `${file}: "${key}" is 28 bytes in lowercase hexadecimal`,
+        );
+      stake = { kind, hash: text(key) };
+    }
+  return {
+    parameters: {
+      network,
+      statePolicy: text("state-policy"),
+      seed: { transactionId: seed[1]!, index: Number(seed[2]) },
+      identifier: text("identifier"),
+      checkpointCredential: text("checkpoint-credential"),
+      windowMilliseconds: window,
+    },
+    ...(stake ? { stake } : {}),
+  };
+};
+
+/** Where each setting comes from: the flag, then the variable, then `singular.json`. */
+export const resolveSettings = (
+  parsed: Parsed,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  needs: { vault: boolean },
+): Resolved => {
+  const flag = (name: string): string | undefined => parsed.values.get(name);
+  const setting = (name: string) => settings.find((s) => s.flag === name)!;
+
+  const configPath = flag("--config") ?? env.SINGULAR_CONFIG;
+  const defaultConfig = resolve(cwd, "singular.json");
+  const configFile =
+    configPath !== undefined
+      ? resolve(cwd, configPath)
+      : existsSync(defaultConfig)
+        ? defaultConfig
+        : undefined;
+  const config = configFile
+    ? readJsonObject(configFile, "the settings file")
+    : {};
+  for (const key of Object.keys(config))
+    if (/pass/i.test(key))
+      throw new Refusal(
+        `${configFile} names a passphrase ("${key}"): remove it; the passphrase is typed when asked, or read from the descriptor --passphrase-fd names`,
+      );
+
+  const fromAnywhere = (name: string): string | undefined => {
+    const s = setting(name);
+    const value =
+      flag(name) ??
+      (s.variable ? env[s.variable] : undefined) ??
+      (s.key ? config[s.key] : undefined);
+    return value === undefined || value === null || value === ""
+      ? undefined
+      : String(value);
+  };
+  const missing = (name: string, what: string): never => {
+    const s = setting(name);
+    const ways = [`--${name.slice(2)} ${s.metavar}`];
+    if (s.variable) ways.push(`the variable ${s.variable}`);
+    if (s.key) ways.push(`the key "${s.key}" of singular.json`);
+    throw new Refusal(
+      `no ${what}: give ${ways.join(", ")}`.replace(/, ([^,]*)$/, " or $1"),
+    );
+  };
+
+  const koiosUrl =
+    fromAnywhere("--koios-url") ?? missing("--koios-url", "chain address");
+  const magicText =
+    fromAnywhere("--network-magic") ?? missing("--network-magic", "network");
+  const networkMagic = Number(magicText);
+  if (!Number.isInteger(networkMagic) || networkMagic < 0)
+    throw new Refusal(`the network magic ${magicText} is not a whole number`);
+  const network: 0 | 1 = networkMagic === 764824073 ? 1 : 0;
+
+  const walletPath = flag("--wallet") ?? env.SCKW_WALLET;
+  const defaultWallet = resolve(cwd, "sckw.json");
+  const walletFilePath =
+    walletPath !== undefined
+      ? resolve(cwd, walletPath)
+      : existsSync(defaultWallet)
+        ? defaultWallet
+        : undefined;
+  if (walletFilePath === undefined)
+    throw new Refusal(
+      "no wallet settings: give --wallet FILE, the variable SCKW_WALLET or a file sckw.json in this folder",
+    );
+  const { parameters, stake } = walletFile(walletFilePath, network);
+
+  const blueprintPath = flag("--blueprint") ?? env.SCKW_BLUEPRINT;
+  if (!blueprintPath)
+    throw new Refusal(
+      "no compiled script: give --blueprint FILE or the variable SCKW_BLUEPRINT",
+    );
+  const blueprint = readJsonObject(
+    resolve(cwd, blueprintPath),
+    "the blueprint",
+  ) as {
+    validators?: { title: string; compiledCode: string }[];
+  };
+  const compiledCode = blueprint.validators?.find(
+    (v) => v.title === "wallet.wallet.spend",
+  )?.compiledCode;
+  if (!compiledCode)
+    throw new Refusal(
+      `the blueprint ${blueprintPath} holds no wallet.wallet.spend validator`,
+    );
+
+  const vault = needs.vault
+    ? (fromAnywhere("--vault") ?? missing("--vault", "vault"))
+    : undefined;
+  return {
+    koiosUrl,
+    networkMagic,
+    wallet: {
+      parameters,
+      ...(stake ? { stake } : {}),
+      compiledCode,
+      address: walletAddress(compiledCode, parameters, stake).address,
+    },
+    ...(vault !== undefined ? { vault: resolve(cwd, vault) } : {}),
+  };
+};

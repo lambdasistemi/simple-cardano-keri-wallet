@@ -158,7 +158,7 @@ jobs:
           name: paolino
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - name: Command line smoke
-        run: nix run --quiet .#sckw -- --help
+        run: nix run --quiet .#sckw-smoke
 
   dev-shell:
     name: Dev shell
