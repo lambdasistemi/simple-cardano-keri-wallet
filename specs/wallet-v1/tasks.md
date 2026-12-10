@@ -2,10 +2,10 @@
 
 ## Scaffold
 
-- [ ] flake-and-ci: flake with Aiken, Node, just and MkDocs; `just ci`; CI with build gate, one job per check, census of flake checks and apps
-- [ ] release-pin: cardano-keri release pinned once as a flake input, its consumer modules available to the Aiken build
-- [ ] docs-site: MkDocs site with the user stories page, strict build in CI, Pages deploy on main
-- [ ] release-automation: release-please for the Node package
+- [x] flake-and-ci: flake with Aiken, Node, just and MkDocs; `just ci`; CI with build gate, one job per check, census of flake checks and apps
+- [x] release-pin: cardano-keri release pinned once as a flake input, its consumer modules available to the Aiken build
+- [x] docs-site: MkDocs site with the user stories page, strict build in CI, Pages deploy on main
+- [x] release-automation: release-please for the Node package
 
 ## Script
 
