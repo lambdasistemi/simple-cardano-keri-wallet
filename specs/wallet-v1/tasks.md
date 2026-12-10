@@ -9,12 +9,12 @@
 
 ## Script
 
-- [ ] signed-branch: one output, canonical text, checkpoint key, exact payment and change
-- [ ] merge-branch: ADA-only inputs, one ADA-only output back, convergence
-- [ ] lifecycle-refusals: frozen, poisoned, too young, termination pending, absent
-- [ ] consumer-conformance: published consumer vectors and the live preprod datum
-- [ ] layouts-and-vectors: address, signed text and redeemer layouts with generated vectors checked fresh in CI
-- [ ] cost-measured: memory and steps of the signed branch published
+- [x] signed-branch: one output, canonical text, checkpoint key, exact payment and change
+- [x] merge-branch: ADA-only inputs, one ADA-only output back, convergence
+- [x] lifecycle-refusals: frozen, poisoned, too young, termination pending, absent
+- [x] consumer-conformance: published consumer vectors and the live preprod datum
+- [x] layouts-and-vectors: address, signed text and redeemer layouts with generated vectors checked fresh in CI
+- [x] cost-measured: memory and steps of the signed branch published
 
 ## Command line
 
