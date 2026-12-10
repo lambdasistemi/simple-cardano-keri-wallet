@@ -315,6 +315,7 @@ let
       pkgs.coreutils
       pkgs.gawk
       pkgs.gnugrep
+      pkgs.yq-go
     ];
     text = ''
       declared="${
