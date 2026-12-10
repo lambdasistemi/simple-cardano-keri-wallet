@@ -17,13 +17,12 @@ goes through and what you see when it is refused.
 ## How the pieces fit
 
 ```mermaid
-flowchart LR
+flowchart TB
     person["You"] -->|"sckw pay"| cli["sckw command line"]
-    cli -->|"payment text, as a QR link"| veridian["Veridian wallet"]
+    cli -->|"payment text as a QR link"| veridian["Veridian wallet"]
     veridian -->|"signature of that text"| cli
-    cli -->|"transaction"| chain["Cardano"]
-    chain -->|"spends from"| script["Wallet script address"]
-    script -.->|"reads, as reference input"| checkpoint["Identity checkpoint, registered with ckeri"]
+    cli -->|"transaction"| script["Wallet script address on Cardano"]
+    script -.->|"reads as reference input"| checkpoint["Identity checkpoint, registered with ckeri"]
 ```
 
 The command line builds the transaction and carries the approval. The

@@ -154,11 +154,12 @@ let
         work=$(mktemp -d)
         cp -r ${onchainStaged}/. "$work"
         chmod -R u+w "$work"
-        export HOME="$work/home" NO_COLOR=1
+        export HOME="$work/home" NO_COLOR=1 SHELL=${pkgs.runtimeShell}
         mkdir -p "$HOME"
         cd "$work"
         aiken --version
-        # The compiler prints nothing without a terminal, so run it under a pseudo-terminal.
+        # The compiler prints nothing without a terminal, so run it under a pseudo-terminal,
+        # whose shell must not be the login shell of whichever account runs this.
         script -qec "aiken check" /dev/null </dev/null
         script -qec "aiken build" /dev/null </dev/null
         test -s plutus.json
