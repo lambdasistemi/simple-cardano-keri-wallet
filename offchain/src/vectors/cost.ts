@@ -28,9 +28,15 @@ export const ceiling: Cost = { memory: 8_750_000, steps: 5_000_000_000 };
 
 const branches = [
   {
-    branch: "signed",
+    branch: "signed, enterprise destination",
     test: "cost_signed_branch",
     baseline: "cost_baseline_signed",
+  },
+  {
+    branch:
+      "signed, base address destination with a stake part, change carrying tokens",
+    test: "cost_signed_branch_base_address_with_tokens",
+    baseline: "cost_baseline_signed_base_address_with_tokens",
   },
   {
     branch: "merge of two outputs",
@@ -70,13 +76,13 @@ export const branchCosts = (report: Report): BranchCost[] =>
     };
   });
 
-/** The branches whose upper bound is above the limit: only the signed branch has one. */
+/** The branches whose upper bound is above the limit: the signed shapes have one, the merges are only published. */
 export const aboveCeiling = (
   costs: BranchCost[],
   limit: Cost = ceiling,
 ): string[] =>
   costs
-    .filter((c) => c.branch === "signed")
+    .filter((c) => c.branch.startsWith("signed"))
     .filter(
       (c) => c.harness.memory > limit.memory || c.harness.steps > limit.steps,
     )

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { symbolTables } from "../layouts/bech32.js";
+import { prefixState, symbolTables } from "../layouts/bech32.js";
 import { hex } from "../layouts/bytes.js";
 import { aikenModule } from "./aiken-module.js";
 import { aboveCeiling, branchCosts, ceiling, type Report } from "./cost.js";
@@ -132,6 +132,11 @@ if (command === "generate") {
 pub const xor: ByteArray = #"${hex(xor)}"
 
 pub const generator: ByteArray = #"${hex(generator)}"
+
+// The checksum state after the prefix addr, and after the prefix addr_test.
+pub const mainnet_state: ByteArray = #"${hex(Uint8Array.from(prefixState("addr")))}"
+
+pub const testnet_state: ByteArray = #"${hex(Uint8Array.from(prefixState("addr_test")))}"
 `);
 } else {
   process.stderr.write(usage);

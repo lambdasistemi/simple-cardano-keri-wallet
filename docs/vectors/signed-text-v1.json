@@ -10,6 +10,41 @@
     "publicKey": "8139770ea87d175f56a35466c34c7ecccb8d8a91b4ee37a25df60f5b8fc9b394",
     "cesr": "DIE5dw6ofRdfVqNUZsNMfszLjYqRtO43ol32D1uPybOU"
   },
+  "refusedDestinations": [
+    {
+      "id": "key-payment-pointer-stake",
+      "network": 0,
+      "address": "addr_test1gqg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyvpnz75xxcr9c7je8",
+      "addressBytes": "40111111111111111111111111111111111111111111111111111111118198bd431b03",
+      "pointer": {
+        "slot": 2498243,
+        "transactionIndex": 27,
+        "certificateIndex": 3
+      }
+    },
+    {
+      "id": "script-payment-pointer-stake",
+      "network": 0,
+      "address": "addr_test12q3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspqqqqmrphv7",
+      "addressBytes": "5022222222222222222222222222222222222222222222222222222222010000",
+      "pointer": {
+        "slot": 1,
+        "transactionIndex": 0,
+        "certificateIndex": 0
+      }
+    },
+    {
+      "id": "mainnet-key-payment-pointer-stake",
+      "network": 1,
+      "address": "addr1gyenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvuz9jz2yuypqqqqm4y0",
+      "addressBytes": "4133333333333333333333333333333333333333333333333333333333822c84a2708100",
+      "pointer": {
+        "slot": 300,
+        "transactionIndex": 70000,
+        "certificateIndex": 128
+      }
+    }
+  ],
   "vectors": [
     {
       "id": "enterprise-key-payment-with-change",

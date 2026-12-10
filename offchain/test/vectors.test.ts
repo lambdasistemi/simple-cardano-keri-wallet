@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { bech32Encode } from "../src/layouts/bech32.js";
 import { fromHex, hex } from "../src/layouts/bytes.js";
 import { encodePlutusData } from "../src/layouts/plutus-data.js";
 import { redeemer } from "../src/layouts/redeemer.js";
@@ -84,6 +85,39 @@ test("every signed text vector is what the layout writes and what the test key s
     assert.equal(hex(text).length, v.alteredTextHex.length);
     assert.notEqual(hex(text), v.alteredTextHex);
   }
+});
+
+test("the destinations no text can name are refused by the layout, and are valid addresses otherwise", () => {
+  const file = committed("signed-text-v1.json");
+  assert.ok(file.refusedDestinations.length >= 3);
+  for (const r of file.refusedDestinations) {
+    assert.equal(
+      bech32Encode(
+        r.network === 0 ? "addr_test" : "addr",
+        fromHex(r.addressBytes),
+      ),
+      r.address,
+      r.id,
+    );
+    assert.throws(
+      () =>
+        signedText({
+          spent: file.vectors[0].spent,
+          paymentAddress: r.address,
+          paymentLovelace: 1n,
+        }),
+      Error,
+      r.id,
+    );
+  }
+  const first = file.vectors[0];
+  assert.ok(
+    signedText({
+      spent: first.spent,
+      paymentAddress: first.payment.address,
+      paymentLovelace: 1n,
+    }).length > 0,
+  );
 });
 
 test("every redeemer vector is what the layout writes", () => {

@@ -49,86 +49,83 @@ fn power_of_two(exponent: Int) -> Int {
   }
 }
 
-/// The payload as five-bit words, the last word padded with zero bits.
-fn payload_words(payload: ByteArray) -> List<Int> {
+/// The payload as five-bit words, the last word padded with zero bits, in front of `rest`.
+fn payload_words(payload: ByteArray, rest: List<Int>) -> List<Int> {
   let length = bytearray.length(payload)
   let groups = length / 5
   let left = length % 5
   let tail = if left == 0 {
-    []
+    rest
   } else {
     let bits = left * 8
     let count = ( bits + 4 ) / 5
     let value = bytearray.to_int_big_endian(bytearray.drop(payload, groups * 5))
-    words_of(value * power_of_two(count * 5 - bits), count, [])
+    words_of(value * power_of_two(count * 5 - bits), count, rest)
   }
   group_words(payload, groups, tail)
 }
 
-type State {
+// The checksum state is six symbols carried as arguments, not as a record: a record is a data value, and
+// reading and building one for every word costs more than the whole rest of the encoding.
+fn run(
+  words: List<Int>,
   a: Int,
   b: Int,
   c: Int,
   d: Int,
   e: Int,
   f: Int,
-}
-
-fn step(s: State, word: Int) -> State {
-  State {
-    a: xor(s.b, generator(s.a, 0)),
-    b: xor(s.c, generator(s.a, 1)),
-    c: xor(s.d, generator(s.a, 2)),
-    d: xor(s.e, generator(s.a, 3)),
-    e: xor(s.f, generator(s.a, 4)),
-    f: xor(word, generator(s.a, 5)),
-  }
-}
-
-fn run(s: State, words: List<Int>) -> State {
+) -> List<Int> {
   when words is {
-    [] -> s
-    [word, ..rest] -> run(step(s, word), rest)
+    [] -> [a, b, c, d, e, xor(f, 1)]
+    [word, ..rest] ->
+      run(
+        rest,
+        xor(b, generator(a, 0)),
+        xor(c, generator(a, 1)),
+        xor(d, generator(a, 2)),
+        xor(e, generator(a, 3)),
+        xor(f, generator(a, 4)),
+        xor(word, generator(a, 5)),
+      )
   }
 }
 
-// The prefix as the checksum reads it: the high bits of each byte, a zero, the low bits of each byte.
-fn prefix_words(prefix: ByteArray) -> List<Int> {
-  let high = bytearray.foldr(
-    prefix,
-    [0],
-    fn(byte, rest) { [byte / 32, ..rest] },
+// The characters of the first `count` words, in order: each is put in front of the characters that follow it.
+fn text_of(words: List<Int>, count: Int) -> ByteArray {
+  if count == 0 {
+    #""
+  } else {
+    expect [word, ..rest] = words
+    bytearray.push(text_of(rest, count - 1), bytearray.at(charset, word))
+  }
+}
+
+/// The bech32 text of the payload under the prefix of the network: `addr` on mainnet, `addr_test` elsewhere.
+pub fn encode(network: Int, payload: ByteArray) -> ByteArray {
+  let length = ( bytearray.length(payload) * 8 + 4 ) / 5
+  let words = payload_words(payload, [0, 0, 0, 0, 0, 0])
+  let state = if network == 1 {
+    bech32_tables.mainnet_state
+  } else {
+    bech32_tables.testnet_state
+  }
+  let checksum = run(
+    words,
+    bytearray.at(state, 0),
+    bytearray.at(state, 1),
+    bytearray.at(state, 2),
+    bytearray.at(state, 3),
+    bytearray.at(state, 4),
+    bytearray.at(state, 5),
   )
-  let low = bytearray.foldr(prefix, [], fn(byte, rest) { [byte % 32, ..rest] })
-  splice(high, low)
-}
-
-fn splice(front: List<Int>, back: List<Int>) -> List<Int> {
-  when front is {
-    [] -> back
-    [word, ..rest] -> [word, ..splice(rest, back)]
-  }
-}
-
-// The characters of the words, in order: each is put in front of the characters that follow it.
-fn text_of(words: List<Int>) -> ByteArray {
-  when words is {
-    [] -> #""
-    [word, ..rest] -> bytearray.push(text_of(rest), bytearray.at(charset, word))
-  }
-}
-
-/// The bech32 text of the payload under the prefix.
-pub fn encode(prefix: ByteArray, payload: ByteArray) -> ByteArray {
-  let words = payload_words(payload)
-  let end = run(
-    run(State { a: 0, b: 0, c: 0, d: 0, e: 0, f: 1 }, prefix_words(prefix)),
-    splice(words, [0, 0, 0, 0, 0, 0]),
-  )
-  let checksum = [end.a, end.b, end.c, end.d, end.e, xor(end.f, 1)]
   bytearray.concat(
-    prefix,
-    bytearray.concat("1", text_of(splice(words, checksum))),
+    if network == 1 {
+      "addr1"
+    } else {
+      "addr_test1"
+    },
+    bytearray.concat(text_of(words, length), text_of(checksum, 6)),
   )
 }
 
@@ -167,17 +164,7 @@ pub fn address_bytes(network: Int, address: Address) -> Option<ByteArray> {
 /// The text of an address on the network: `addr` on mainnet, `addr_test` elsewhere.
 pub fn address_text(network: Int, address: Address) -> Option<ByteArray> {
   when address_bytes(network, address) is {
-    Some(bytes) ->
-      Some(
-        encode(
-          if network == 1 {
-            "addr"
-          } else {
-            "addr_test"
-          },
-          bytes,
-        ),
-      )
+    Some(bytes) -> Some(encode(network, bytes))
     None -> None
   }
 }

@@ -1273,6 +1273,25 @@ test cost_baseline_merge_ten() {
   True
 }
 
+/// The costliest supported shape: a base address with a stake part for the destination, whose text is the
+/// longest, and a change that carries tokens back.
+fn costliest() -> Scenario {
+  expect Some(v) = list.find(
+    published(),
+    fn(v) { v.id == "base-script-script-payment" },
+  )
+  with_tokens_in_the_spent_output(v)
+}
+
+test cost_baseline_signed_base_address_with_tokens() {
+  expect Some(_) = list.head(fixture.transaction(costliest()).inputs)
+  True
+}
+
+test cost_signed_branch_base_address_with_tokens() {
+  accepts(costliest())
+}
+
 test cost_signed_branch() {
   expect [v, ..] = published()
   accepts(fixture.signed(v))

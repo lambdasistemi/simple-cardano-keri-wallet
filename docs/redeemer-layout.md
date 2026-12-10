@@ -44,6 +44,9 @@ A signed spend is accepted when all of this holds:
 - Exactly one input of the transaction is at the wallet's script, whatever its stake part.
 - The transaction has a lower validity bound, and that bound is "now" for the checkpoint.
 - The payment output holds exactly the named lovelace and nothing else: no token, no datum, no reference script.
+- No other input of the transaction sits at the payment address's payment credential. Without this rule, a payment to
+  another instance of the wallet could be met by the output that instance's own merge produces in the same
+  transaction, and the builder would keep what the payment was meant to deliver.
 - When something returns, one other output goes back to the full address of the spent output with exactly the
   spent value minus the payment, and no datum or reference script. When nothing returns there is no change output.
 - Exactly one reference input is a checkpoint that satisfies the consumer rule of the pinned cardano-keri release
@@ -80,7 +83,10 @@ attempt leaves at least the minimum ADA of an output with the owner, and the nex
 ## Cost
 
 The signed branch costs at most half of preprod's per-transaction limits, 8,750,000 memory and 5,000,000,000
-steps, so that the fee payer's inputs still fit. The hosted cost check fails above that. The figures come from the
+steps, so that the fee payer's inputs still fit. The hosted cost check fails above that, for each signed shape
+measured: a spend to an enterprise address, and the costliest shape, a destination that is a base address with a
+stake part (the longest address text) and a change that carries tokens back. A merge of two outputs and a merge
+of ten outputs are measured and published; they have no ceiling of their own. The figures come from the
 cost tests of the script: `harness` is the whole test, which includes building the transaction and is an upper
 bound; `script` is what the test costs beyond building it.
 

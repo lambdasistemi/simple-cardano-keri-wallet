@@ -10,12 +10,26 @@ export type SignedTextInput = {
   changeLovelace?: bigint;
 };
 
+// The destinations a text can name are those the script can write back: base addresses (two credentials) and
+// enterprise addresses. A pointer stake part, a stake address or a Byron address has no text on chain, so none
+// is written here.
 const addressText = (text: string): string => {
   const { hrp, bytes } = bech32Decode(text);
   if (hrp !== "addr" && hrp !== "addr_test")
     throw new Error(`not a Cardano address prefix: ${hrp}`);
   if (bech32Encode(hrp, bytes) !== text)
     throw new Error("address text is not canonical");
+  const header = bytes[0] ?? 0xff;
+  const type = header >>> 4;
+  const base = type <= 3;
+  const enterprise = type === 6 || type === 7;
+  if (!(base && bytes.length === 57) && !(enterprise && bytes.length === 29)) {
+    throw new Error(
+      `address type ${type} of ${bytes.length} bytes has no text`,
+    );
+  }
+  if ((header & 15) !== (hrp === "addr" ? 1 : 0))
+    throw new Error("the network of the address is not that of its prefix");
   return text;
 };
 

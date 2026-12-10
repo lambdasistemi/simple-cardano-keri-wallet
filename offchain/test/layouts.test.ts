@@ -8,6 +8,8 @@ import {
   bech32Encode,
   bech32EncodeWords,
   checksumBySymbols,
+  prefixState,
+  symbolTables,
 } from "../src/layouts/bech32.js";
 import { fromHex, hex, utf8 } from "../src/layouts/bytes.js";
 import { decodeKey, decodeSignature, encodeKey } from "../src/layouts/cesr.js";
@@ -339,5 +341,47 @@ test("the checksum computed by symbols and tables is the bech32 checksum", () =>
         .join(""),
       expected,
     );
+  }
+});
+
+test("the checksum state after a prefix, then the words, is the checksum of the words under that prefix", () => {
+  const words = [1, 2, 3, 30, 31, 0, 7];
+  for (const hrp of ["addr", "addr_test"]) {
+    const [a, b, c, d, e, f] = prefixState(hrp) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    assert.equal(
+      a < 32 && b < 32 && c < 32 && d < 32 && e < 32 && f < 32,
+      true,
+    );
+    assert.deepEqual(prefixState(hrp), prefixState(hrp));
+    assert.notDeepEqual(prefixState("addr"), prefixState("addr_test"));
+    const direct = checksumBySymbols(hrp, words);
+    const resumed = [...words, 0, 0, 0, 0, 0, 0].reduce((state, w) => {
+      const { xor, generator } = symbolTables();
+      const [top, s1, s2, s3, s4, s5] = state as [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
+      const row = (s: number): number => generator[top * 6 + s]!;
+      return [
+        xor[s1 * 32 + row(0)]!,
+        xor[s2 * 32 + row(1)]!,
+        xor[s3 * 32 + row(2)]!,
+        xor[s4 * 32 + row(3)]!,
+        xor[s5 * 32 + row(4)]!,
+        xor[w * 32 + row(5)]!,
+      ];
+    }, prefixState(hrp));
+    assert.deepEqual([...resumed.slice(0, 5), resumed[5]! ^ 1], direct);
   }
 });

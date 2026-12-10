@@ -4,6 +4,7 @@ use aiken/collection/list
 use aiken/primitive/bytearray
 use cardano/address.{Address, Pointer, Script}
 use cardano/transaction.{OutputReference}
+use sckw/bech32
 use sckw/signed_text.{signed_text}
 use sckw/vector_types.{TextVector}
 use sckw/vectors
@@ -103,5 +104,23 @@ test a_destination_with_a_pointer_stake_part_has_no_text() {
   and {
     text_of(v) == Some(v.text),
     signed_text(v.network, v.spent, pointer, v.payment_lovelace, v.change) == None,
+  }
+}
+
+test every_destination_the_layout_refuses_has_no_text_here_either() {
+  let refused = vectors.refused_destinations()
+  expect [v, ..] = vectors.text_vectors()
+  and {
+    list.length(refused) >= 3,
+    text_of(v) == Some(v.text),
+    list.all(
+      refused,
+      fn(r) {
+        and {
+          signed_text(r.network, v.spent, r.address, 1, None) == None,
+          bech32.address_text(r.network, r.address) == None,
+        }
+      },
+    ),
   }
 }

@@ -146,6 +146,56 @@ const spendCases: SpendCase[] = [
   },
 ];
 
+// A pointer is three variable-length numbers: seven bits per byte, the high byte first, the high bit set while more follow.
+const pointerBytes = (...numbers: number[]): number[] =>
+  numbers.flatMap((n) => {
+    const groups = [n & 127];
+    for (let rest = n >>> 7; rest > 0; rest >>>= 7)
+      groups.unshift((rest & 127) | 128);
+    return groups;
+  });
+
+const refusedDestinations = [
+  {
+    id: "key-payment-pointer-stake",
+    network: 0 as const,
+    header: 0x40,
+    payment: "11".repeat(28),
+    pointer: [2498243, 27, 3],
+  },
+  {
+    id: "script-payment-pointer-stake",
+    network: 0 as const,
+    header: 0x50,
+    payment: "22".repeat(28),
+    pointer: [1, 0, 0],
+  },
+  {
+    id: "mainnet-key-payment-pointer-stake",
+    network: 1 as const,
+    header: 0x40,
+    payment: "33".repeat(28),
+    pointer: [300, 70000, 128],
+  },
+].map((r) => {
+  const bytes = Uint8Array.from([
+    r.header | r.network,
+    ...Buffer.from(r.payment, "hex"),
+    ...pointerBytes(...r.pointer),
+  ]);
+  return {
+    id: r.id,
+    network: r.network,
+    address: bech32EncodeBytes(r.network, bytes),
+    addressBytes: hex(bytes),
+    pointer: {
+      slot: r.pointer[0]!,
+      transactionIndex: r.pointer[1]!,
+      certificateIndex: r.pointer[2]!,
+    },
+  };
+});
+
 const signedTextVectors = (): string => {
   const vectors = spendCases.map((c) => {
     const paymentAddress = destinationText(
@@ -196,6 +246,7 @@ const signedTextVectors = (): string => {
       publicKey: hex(otherSigner.publicKey),
       cesr: encodeKey(otherSigner.publicKey),
     },
+    refusedDestinations,
     vectors,
   });
 };

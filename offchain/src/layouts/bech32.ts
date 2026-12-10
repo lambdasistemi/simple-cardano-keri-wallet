@@ -138,3 +138,29 @@ export const checksumBySymbols = (hrp: string, words: number[]): number[] => {
   }
   return [...state.slice(0, 5), xor[state[5]! * 32 + 1]!];
 };
+
+/** The checksum state after the prefix alone: the script starts from it instead of reading the prefix. */
+export const prefixState = (hrp: string): number[] => {
+  const { xor, generator } = symbolTables();
+  let state = [0, 0, 0, 0, 0, 1];
+  for (const w of expand(hrp)) {
+    const [top, a, b, c, d, e] = state as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+    const row = (s: number): number => generator[top * 6 + s]!;
+    state = [
+      xor[a * 32 + row(0)]!,
+      xor[b * 32 + row(1)]!,
+      xor[c * 32 + row(2)]!,
+      xor[d * 32 + row(3)]!,
+      xor[e * 32 + row(4)]!,
+      xor[w * 32 + row(5)]!,
+    ];
+  }
+  return state;
+};

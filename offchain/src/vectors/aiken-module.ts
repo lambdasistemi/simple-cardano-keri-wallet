@@ -99,6 +99,22 @@ const textVector = (v: Json): string => {
     }`;
 };
 
+const refusedDestination = (r: Json): string => {
+  const bytesOf = fromHex(text(r, "addressBytes"));
+  const pointer = field(r, "pointer");
+  const kind = bytesOf[0]! >>> 4 === 5 ? "Script" : "VerificationKey";
+  return `RefusedDestination {
+      id: ${label(text(r, "id"))},
+      network: ${number(r, "network")},
+      address: Address {
+        payment_credential: ${kind}(${bytes(hex(bytesOf.slice(1, 29)))}),
+        stake_credential: Some(
+          Pointer { slot_number: ${number(pointer, "slot")}, transaction_index: ${number(pointer, "transactionIndex")}, certificate_index: ${number(pointer, "certificateIndex")} },
+        ),
+      },
+    }`;
+};
+
 const redeemerVector = (v: Json): string => {
   const kind = text(v, "kind");
   const value =
@@ -178,12 +194,14 @@ export const aikenModule = (i: AikenInputs): string => {
 //// The published vectors and the recorded preprod fixtures, as values for the tests.
 
 use aiken/cbor
-use cardano/address.{Address, Inline, Script, VerificationKey}
+use cardano/address.{Address, Inline, Pointer, Script, VerificationKey}
 use cardano/assets
 use cardano/transaction.{InlineDatum, Output, OutputReference}
 use sckw/parameters.{Parameters}
 use sckw/redeemer.{Merge, Signed}
-use sckw/vector_types.{AddressVector, LiveCheckpoint, RedeemerVector, TextVector}
+use sckw/vector_types.{
+  AddressVector, LiveCheckpoint, RedeemerVector, RefusedDestination, TextVector,
+}
 
 pub fn signer() -> ByteArray {
   ${bytes(text(field(i.signedText, "signer"), "publicKey"))}
@@ -204,6 +222,12 @@ pub fn other_signer() -> ByteArray {
 pub fn text_vectors() -> List<TextVector> {
   [
     ${list(i.signedText, "vectors").map(textVector).join(",\n    ")},
+  ]
+}
+
+pub fn refused_destinations() -> List<RefusedDestination> {
+  [
+    ${list(i.signedText, "refusedDestinations").map(refusedDestination).join(",\n    ")},
   ]
 }
 

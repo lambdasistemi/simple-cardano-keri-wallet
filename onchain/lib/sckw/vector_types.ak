@@ -44,3 +44,10 @@ pub type LiveCheckpoint {
   signature: ByteArray,
   datum_cbor: ByteArray,
 }
+
+/// A destination no signed text can name: a valid address whose stake part is a pointer.
+pub type RefusedDestination {
+  id: ByteArray,
+  network: Int,
+  address: Address,
+}
