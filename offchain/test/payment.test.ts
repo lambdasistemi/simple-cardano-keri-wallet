@@ -10,7 +10,11 @@ import { encodeKey } from "../src/layouts/cesr.js";
 import { encodePlutusData } from "../src/layouts/plutus-data.js";
 import { redeemer as redeemerData } from "../src/layouts/redeemer.js";
 import { signedText } from "../src/layouts/signed-text.js";
+import { formatBalance } from "../src/balance.js";
+import { koios } from "../src/chain/koios.js";
+import { replayTransport } from "../src/chain/transport.js";
 import { pay, type Approver } from "../src/pay.js";
+import { Refusal } from "../src/refusal.js";
 import {
   buildMerge,
   buildPayment,
@@ -806,4 +810,216 @@ test("one approval over one output: a transaction that spends two wallet outputs
       verdict.reason.includes(`Spend[${order.indexOf(referenceOf(spent))}]`),
     show(verdict),
   );
+});
+
+// ------------------------------------------------------------------ what a stranger can put at the address, and what changes while the owner decides
+
+/** An ADA-only output a stranger sends to the wallet with the hash of a datum nobody else knows: the ledger refuses to spend it. */
+const datumHashOutput: ChainOutput = {
+  reference: { transactionId: "ab".repeat(32), index: 0 },
+  address: walletAddress,
+  lovelace: 50_000_000n,
+  assets: [],
+  datumHash: "cd".repeat(32),
+};
+
+test("an output that carries a datum hash is neither merged nor spent, and does not stop a payment from the other outputs", async () => {
+  const world = await worldOf({
+    walletOutputs: (all) => [...all, datumHashOutput],
+  });
+  const shown: Uint8Array[] = [];
+  const result = await pay(deps(world, approverBy(owner, shown)), {
+    to: destination,
+    amount: 3_000_000n,
+  });
+  const merge = C.Transaction.from_hex(world.submitted[0]!).body().inputs();
+  const merged = Array.from(
+    { length: merge.len() },
+    (_, i) =>
+      `${merge.get(i).transaction_id().to_hex()}#${merge.get(i).index()}`,
+  );
+  assert.ok(
+    !merged.includes(referenceOf(datumHashOutput)),
+    "the output with a datum hash was merged",
+  );
+  assert.equal(result.merges.length, 1);
+  assert.ok(
+    world.outputs.has(referenceOf(datumHashOutput)),
+    "the output with a datum hash was spent",
+  );
+  const spend = (
+    JSON.parse(Buffer.from(shown[0]!).toString("utf8")) as { spend: string }
+  ).spend;
+  assert.notEqual(spend, referenceOf(datumHashOutput));
+});
+
+test("only the outputs that can be spent count toward what the wallet can pay", async () => {
+  const world = await worldOf({
+    walletOutputs: (all) => [...all, datumHashOutput],
+  });
+  const spendable = walletOutputsOf(world)
+    .filter((o) => o.datumHash === undefined)
+    .reduce((n, o) => n + o.lovelace, 0n);
+  await assert.rejects(
+    pay(deps(world, approverBy(owner)), {
+      to: destination,
+      amount: spendable + 1n,
+    }),
+    (error: Error) => error.message.includes(spendable.toString()),
+  );
+  assert.equal(world.submitted.length, 0);
+});
+
+test("the balance lists an output that carries a datum hash as unspendable", () => {
+  const text = formatBalance({
+    address: walletAddress,
+    outputs: [datumHashOutput],
+    checkpoint: { usable: true, key: "D" + "A".repeat(43) },
+  });
+  const line = text
+    .split("\n")
+    .find((l) => l.includes(referenceOf(datumHashOutput)))!;
+  assert.match(line, /unspendable/);
+});
+
+test("the provider's answer keeps the hash of a datum the output does not carry", async () => {
+  const row = {
+    tx_hash: "ab".repeat(32),
+    tx_index: 0,
+    address: walletAddress,
+    value: "50000000",
+    asset_list: [],
+    datum_hash: "cd".repeat(32),
+    inline_datum: null,
+    reference_script: null,
+  };
+  const chain = koios(
+    replayTransport({
+      version: 1,
+      network: "preprod",
+      entries: [
+        {
+          request: {
+            method: "POST",
+            path: "/address_utxos",
+            body: { _addresses: [walletAddress], _extended: true },
+          },
+          response: {
+            status: 200,
+            body: [
+              row,
+              { ...row, tx_index: 1, inline_datum: { bytes: "d87980" } },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  const [bare, inline] = await chain.outputsAt(walletAddress);
+  assert.equal(bare!.datumHash, "cd".repeat(32));
+  assert.equal(bare!.datum, undefined);
+  assert.equal(
+    inline!.datumHash,
+    undefined,
+    "an output with its datum inline needs no witness",
+  );
+  assert.equal(inline!.datum, "d87980");
+});
+
+/** The wallet's outputs as the program sees them once a merge is confirmed, changed by `change`. */
+const seenAfterTheMerge = (
+  world: World,
+  change: (outputs: ChainOutput[]) => ChainOutput[],
+): void => {
+  const real = world.chain.outputsAt;
+  let seenWhileWaiting = false;
+  world.chain.outputsAt = async (address) => {
+    const outputs = await real(address);
+    if (
+      address !== walletAddress ||
+      !world.events.some((e) => e.startsWith("confirmed:"))
+    )
+      return outputs;
+    // the first look after the confirmation is the program waiting for the merge output to appear, and it appears;
+    // what the program reads after that is changed
+    if (!seenWhileWaiting) {
+      seenWhileWaiting = true;
+      return outputs;
+    }
+    return change(outputs);
+  };
+};
+
+test("an output that shrank after the merge is refused before the owner is asked, saying what the wallet holds now", async () => {
+  const world = await worldOf();
+  seenAfterTheMerge(world, (outputs) =>
+    outputs.map((o) => ({ ...o, lovelace: 1_500_000n })),
+  );
+  let asked = 0;
+  await assert.rejects(
+    pay(deps(world, { approve: async (t) => (asked++, owner.sign(t)) }), {
+      to: destination,
+      amount: 3_000_000n,
+    }),
+    (error: Error) => {
+      assert.ok(error.message.includes("1500000"), error.message);
+      assert.ok(
+        error.message.includes(transactionId(world.submitted[0]!)),
+        "the merge that already happened is not named",
+      );
+      return true;
+    },
+  );
+  assert.equal(
+    asked,
+    0,
+    "the owner was asked to approve a payment the wallet cannot cover",
+  );
+});
+
+test("an output that disappeared after the merge is refused with a sentence, not a crash", async () => {
+  const world = await worldOf();
+  seenAfterTheMerge(world, () => []);
+  let asked = 0;
+  await assert.rejects(
+    pay(deps(world, { approve: async (t) => (asked++, owner.sign(t)) }), {
+      to: destination,
+      amount: 3_000_000n,
+    }),
+    (error: Error) => {
+      assert.ok(
+        error instanceof Refusal,
+        `${error.constructor.name}: ${error.message}`,
+      );
+      return true;
+    },
+  );
+  assert.equal(asked, 0);
+});
+
+test("a refusal after a confirmed merge says that the merge happened, and does not say nothing was sent", async () => {
+  for (const approver of [
+    { approve: async (t: Uint8Array) => stranger.sign(t) },
+    {
+      approve: async () => {
+        throw new Refusal("the wallet app did not sign within 1 seconds");
+      },
+    },
+  ] as Approver[]) {
+    const world = await worldOf();
+    await assert.rejects(
+      pay(deps(world, approver), { to: destination, amount: 3_000_000n }),
+      (error: Error) => {
+        assert.ok(
+          error.message.includes(transactionId(world.submitted[0]!)),
+          error.message,
+        );
+        assert.match(error.message, /merge/);
+        assert.match(error.message, /confirmed/);
+        assert.doesNotMatch(error.message, /nothing was (built or )?sent/);
+        return true;
+      },
+    );
+    assert.equal(world.submitted.length, 1, "only the merge went out");
+  }
 });

@@ -118,6 +118,8 @@ const toCsl = (o: ChainOutput): C.TransactionOutput => {
   const out = C.TransactionOutput.new(C.Address.from_bech32(o.address), value);
   if (o.datum !== undefined)
     out.set_plutus_data(C.PlutusData.from_hex(o.datum));
+  if (o.datumHash !== undefined)
+    out.set_data_hash(C.DataHash.from_hex(o.datumHash));
   return out;
 };
 

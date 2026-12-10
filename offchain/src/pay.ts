@@ -13,6 +13,7 @@ import {
   buildPayment,
   minimumLovelace,
   isPlainAda,
+  isSpendableAda,
   signUnsigned,
   type Budget,
   type Facts,
@@ -201,23 +202,29 @@ export const pay = async (
     throw new Refusal(
       `the payment of ${request.amount} lovelace is below the minimum of ${minimumPayment} lovelace an output must hold`,
     );
-  const adaOnly = (await chain.outputsAt(wallet.address)).filter(
-    (o) => o.assets.length === 0,
-  );
-  const total = adaOnly.reduce((n, o) => n + o.lovelace, 0n);
-  if (request.amount > total)
-    throw new Refusal(
-      `the wallet can pay at most ${total} lovelace now: only its ADA-only outputs are spent, and they hold ${total}`,
-    );
-  const rest = total - request.amount;
   const minimumChange = minimumLovelace(start.facts.chain, {
     address: wallet.address,
     assets: [],
   });
-  if (rest !== 0n && rest < minimumChange)
-    throw new Refusal(
-      `the change of ${rest} lovelace would be below the minimum of ${minimumChange} an output must hold: pay exactly ${total} or at most ${total - minimumChange} lovelace`,
-    );
+  /** What one output of this many lovelace can pay: the whole of it, or less with a change the ledger accepts. */
+  const checkCovers = (held: bigint, where: string): void => {
+    if (request.amount > held)
+      throw new Refusal(
+        `the wallet can pay at most ${held} lovelace ${where}: only outputs without tokens or a datum hash are spent, and they hold ${held}`,
+      );
+    const rest = held - request.amount;
+    if (rest !== 0n && rest < minimumChange)
+      throw new Refusal(
+        `the change of ${rest} lovelace would be below the minimum of ${minimumChange} an output must hold: pay exactly ${held} or at most ${held - minimumChange} lovelace (${where})`,
+      );
+  };
+  const spendable = async (): Promise<ChainOutput[]> =>
+    (await chain.outputsAt(wallet.address)).filter(isSpendableAda);
+  const adaOnly = await spendable();
+  checkCovers(
+    adaOnly.reduce((n, o) => n + o.lovelace, 0n),
+    "now",
+  );
 
   // ---------------------------------------------------------------- fold the ADA-only outputs into one, then sign
 
@@ -236,71 +243,79 @@ export const pay = async (
     await confirm(id, (outputs) =>
       outputs.some((o) => o.reference.transactionId === id),
     );
-    current = (await chain.outputsAt(wallet.address)).filter(
-      (o) => o.assets.length === 0,
-    );
+    current = await spendable();
   }
 
-  const spent = sorted(
-    (await chain.outputsAt(wallet.address)).filter(
-      (o) => o.assets.length === 0,
-    ),
-  )[0]!;
-  const text = signedText({
-    spent: spent.reference,
-    paymentAddress: request.to,
-    paymentLovelace: request.amount,
-    ...(spent.lovelace > request.amount
-      ? { changeLovelace: spent.lovelace - request.amount }
-      : {}),
-  });
-  report(
-    `asking the wallet app to sign: ${Buffer.from(text).toString("utf8")}`,
-  );
-  const signature = await approver.approve(text);
-
-  // ---------------------------------------------------------------- the signature is checked before anything is built
-
-  const now = await gather();
-  if (!now.usable.usable)
-    throw new Refusal(
-      `the identity's checkpoint no longer allows a payment: ${describeCheckpoint(now.usable)}`,
+  // Everything from here on happens after the merges: a refusal says so.
+  try {
+    const [spent] = sorted(await spendable());
+    if (spent === undefined)
+      throw new Refusal(
+        "the wallet holds no output it can spend after the merge",
+      );
+    checkCovers(spent.lovelace, "after the merge");
+    const text = signedText({
+      spent: spent.reference,
+      paymentAddress: request.to,
+      paymentLovelace: request.amount,
+      ...(spent.lovelace > request.amount
+        ? { changeLovelace: spent.lovelace - request.amount }
+        : {}),
+    });
+    report(
+      `asking the wallet app to sign: ${Buffer.from(text).toString("utf8")}`,
     );
-  if (signature.length !== 64)
-    throw new Refusal(
-      `the wallet app's answer is ${signature.length} bytes, not the 64 bytes of an Ed25519 signature`,
-    );
-  const key = decodeKey(now.usable.key);
-  const verifies = verify(
-    null,
-    text,
-    createPublicKey({
-      key: Buffer.from(concat(fromHex("302a300506032b6570032100"), key)),
-      format: "der",
-      type: "spki",
-    }),
-    signature,
-  );
-  if (!verifies)
-    throw new Refusal(
-      `the signature does not verify under the identity's current key ${now.usable.key.slice(0, 8)}… held by its checkpoint: the wallet app signed with another key or another identity; nothing was built or sent`,
-    );
+    const signature = await approver.approve(text);
 
-  const unsigned = await evaluated(
-    (budget) =>
-      builders.buildPayment(
-        now.facts,
-        spent,
-        { to: request.to, amount: request.amount },
-        signature,
-        budget,
-      ),
-    "payment",
-  );
-  const transactionId = await submit(unsigned);
-  report(
-    `payment transaction ${transactionId} submitted; waiting for it to confirm`,
-  );
-  await confirm(transactionId, () => true);
-  return { transactionId, merges };
+    // ---------------------------------------------------------------- the signature is checked before anything is built
+
+    const now = await gather();
+    if (!now.usable.usable)
+      throw new Refusal(
+        `the identity's checkpoint no longer allows a payment: ${describeCheckpoint(now.usable)}`,
+      );
+    if (signature.length !== 64)
+      throw new Refusal(
+        `the wallet app's answer is ${signature.length} bytes, not the 64 bytes of an Ed25519 signature`,
+      );
+    const key = decodeKey(now.usable.key);
+    const verifies = verify(
+      null,
+      text,
+      createPublicKey({
+        key: Buffer.from(concat(fromHex("302a300506032b6570032100"), key)),
+        format: "der",
+        type: "spki",
+      }),
+      signature,
+    );
+    if (!verifies)
+      throw new Refusal(
+        `the signature does not verify under the identity's current key ${now.usable.key.slice(0, 8)}… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent`,
+      );
+
+    const unsigned = await evaluated(
+      (budget) =>
+        builders.buildPayment(
+          now.facts,
+          spent,
+          { to: request.to, amount: request.amount },
+          signature,
+          budget,
+        ),
+      "payment",
+    );
+    const transactionId = await submit(unsigned);
+    report(
+      `payment transaction ${transactionId} submitted; waiting for it to confirm`,
+    );
+    await confirm(transactionId, () => true);
+    return { transactionId, merges };
+  } catch (error) {
+    if (error instanceof Refusal && merges.length > 0)
+      throw new Refusal(
+        `${error.message}; the merge ${merges.join(", ")} was confirmed before this, so the wallet now holds its output and no payment was sent`,
+      );
+    throw error;
+  }
 };

@@ -16,7 +16,8 @@ type KoiosOutput = {
   asset_list?:
     | { policy_id: string; asset_name: string | null; quantity: string }[]
     | null;
-  inline_datum?: { bytes: string } | null;
+  datum_hash?: string | null;
+  inline_datum?: { bytes: string | null } | null;
   reference_script?: { bytes: string; type: string } | null;
 };
 
@@ -29,7 +30,10 @@ const output = (o: KoiosOutput): ChainOutput => ({
     name: a.asset_name ?? "",
     quantity: BigInt(a.quantity),
   })),
-  ...(o.inline_datum ? { datum: o.inline_datum.bytes } : {}),
+  ...(o.inline_datum?.bytes ? { datum: o.inline_datum.bytes } : {}),
+  ...(o.datum_hash && !o.inline_datum?.bytes
+    ? { datumHash: o.datum_hash }
+    : {}),
   ...(o.reference_script
     ? {
         referenceScript: {

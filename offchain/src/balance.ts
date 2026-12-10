@@ -76,7 +76,10 @@ export const formatBalance = (balance: Balance): string =>
               `  ${o.reference.transactionId}#${o.reference.index}  ${o.lovelace} lovelace` +
               o.assets
                 .map((a) => `  + ${a.quantity} ${a.policy}.${a.name}`)
-                .join(""),
+                .join("") +
+              (o.datumHash !== undefined
+                ? "  (unspendable: it carries a datum hash, and only its sender knows the datum)"
+                : ""),
           )),
     `checkpoint: ${describeCheckpoint(balance.checkpoint)}`,
     "",

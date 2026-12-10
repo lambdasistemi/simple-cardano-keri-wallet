@@ -51,7 +51,15 @@ const placeholderBudget: Budget = { memory: 8_750_000n, steps: 5_000_000_000n };
 export const isPlainAda = (o: ChainOutput): boolean =>
   o.assets.length === 0 &&
   o.datum === undefined &&
+  o.datumHash === undefined &&
   o.referenceScript === undefined;
+
+/**
+ * A wallet output the program merges or spends: ADA only, and not locked behind a datum only its sender knows. An output with a
+ * datum hash needs that datum in the witnesses, which nobody can supply but its sender, so it is never selected.
+ */
+export const isSpendableAda = (o: ChainOutput): boolean =>
+  o.assets.length === 0 && o.datumHash === undefined;
 
 const big = (n: bigint | number): C.BigNum => C.BigNum.from_str(n.toString());
 

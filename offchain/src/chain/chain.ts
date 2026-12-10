@@ -10,6 +10,8 @@ export type ChainOutput = {
   assets: Asset[];
   /** The CBOR of the inline datum, in hexadecimal. */
   datum?: string;
+  /** The hash of a datum the output does not carry: spending it needs that datum, which only its sender can supply. */
+  datumHash?: string;
   /** The compiled script an output carries, in hexadecimal, with its language. */
   referenceScript?: { language: string; bytes: string };
 };
