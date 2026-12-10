@@ -105,9 +105,10 @@ wallet address: addr_test1wp8dxelqs77z2pjp0d7kke4e0ejygn85a5n68xww096dr9q3sss9m
 outputs:
   48519dea4e5c9ba433546d62596c831ac3149297f8c0ae3779ca30e5a9999d67#1  22000000 lovelace
 checkpoint: usable (current key DMgYVLrd…)
+chain tip: slot 141243681 (2026-12-10T18:21:21Z)
 ```
 
-The last line is the state of the identity's checkpoint as the script would judge it now. It is one of these:
+The checkpoint line is the state of the identity's checkpoint as the script would judge it now, and the chain tip line is the slot and the time of the chain the answer was read at. The state is one of these:
 
 | State                  | What it means for a payment                                                      |
 | ---------------------- | -------------------------------------------------------------------------------- |
@@ -217,10 +218,13 @@ holds one output instead of several; the next `sckw pay` finds it, merges nothin
 
 A refusal that comes after a transaction was handed over names each one by its id and says how far it is known to have got: a merge
 that was confirmed, a merge not yet known to be confirmed, a payment that may still confirm. When the provider's answer was lost, or
-named another transaction, the sentence is that the outcome of that transaction is unknown. In every such case the only clearance for
-approving again is that the transaction can no longer be included: wait until the time the sentence names, then check the id at the
-explorer link the program printed, and approve again only once it shows no such transaction. Until that time the transaction may still
-land, and an output that is still at the address proves nothing. A transaction that was handed over is never reported as unsent.
+named another transaction, the sentence is that the outcome of that transaction is unknown. A transaction that was handed over is never
+reported as unsent.
+
+Approve again only when both hold: the chain has a block later than the time printed beside the transaction id (the `chain tip` line
+of `sckw balance` shows the time of the chain it read, and the explorer shows the latest block), and `sckw balance` still lists the output
+the earlier text named. Together they prove the earlier transaction can never be included: it has expired, and the output it would
+spend is still there.
 
 ## When it refuses
 
@@ -239,8 +243,8 @@ command's help. The ones you will meet:
 | the signature does not verify under the identity's current key                    | the wallet app signed with another key or another identity. A merge that came before it is confirmed and stays; no payment was built or sent. Run the command again with the identity's own wallet app: it finds one output, merges nothing, and asks again |
 | the wallet app did not sign within N seconds                                      | run the command again, or raise `--timeout`                                                                                                                                                                                                                 |
 | the merge M was confirmed; no payment was submitted                               | the merge is done and stays; run the command again                                                                                                                                                                                                          |
-| the outcome of the merge or payment P is unknown                                  | wait until the time named, then check P at the explorer link given; approve again only once it shows no such transaction                                                                                                                                    |
-| the payment P was submitted and may still confirm                                 | wait until the time named, then check P at the explorer link given; approve again only once it shows no such transaction                                                                                                                                    |
+| the outcome of the merge or payment P is unknown                                  | approve again only when the chain tip printed by `sckw balance` is later than the time given beside P and `sckw balance` still lists the output the earlier text named                                                                                      |
+| the payment P was submitted and may still confirm                                 | the same: wait for the time given, then check both conditions before approving again                                                                                                                                                                        |
 
 ## The program's own help
 
@@ -255,7 +259,7 @@ from the current key of a KERI identity registered on Cardano.
 Usage: sckw COMMAND [OPTIONS]
 
 Commands:
-  balance  show the wallet address, its outputs and whether the identity's checkpoint allows a payment
+  balance  show the wallet address, its outputs, whether the identity's checkpoint allows a payment, and the chain tip it read
   pay      pay from the wallet, approved by a signature from the identity's wallet app
 
 Options:
@@ -271,7 +275,7 @@ settings are in sckw.json. Start with `sckw balance --help` or `sckw pay --help`
 ```text
 Usage: sckw balance [OPTIONS]
 
-show the wallet address, its outputs and whether the identity's checkpoint allows a payment.
+show the wallet address, its outputs, whether the identity's checkpoint allows a payment, and the chain tip it read.
 
 Options:
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json

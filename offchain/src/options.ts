@@ -108,7 +108,7 @@ export const commands: { name: Command; summary: string; example: string }[] = [
   {
     name: "balance",
     summary:
-      "show the wallet address, its outputs and whether the identity's checkpoint allows a payment",
+      "show the wallet address, its outputs, whether the identity's checkpoint allows a payment, and the chain tip it read",
     example: "sckw balance",
   },
   {

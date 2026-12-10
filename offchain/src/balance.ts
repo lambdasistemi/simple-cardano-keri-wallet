@@ -1,5 +1,5 @@
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
-import type { Chain, ChainOutput } from "./chain/chain.js";
+import type { Chain, ChainOutput, Tip } from "./chain/chain.js";
 import {
   describeCheckpoint,
   judgeCheckpoint,
@@ -10,6 +10,8 @@ import { Refusal } from "./refusal.js";
 import type { WalletContext } from "./transactions.js";
 
 export type Balance = {
+  /** The chain tip the answer was read at. */
+  tip: Tip;
   address: string;
   outputs: ChainOutput[];
   checkpoint: CheckpointState;
@@ -47,6 +49,7 @@ export const readBalance = async (deps: {
   const tip = await deps.chain.tip();
   const outputs = await deps.chain.outputsAt(deps.wallet.address);
   return {
+    tip,
     address: deps.wallet.address,
     outputs,
     checkpoint: judgeCheckpoint(
@@ -82,5 +85,6 @@ export const formatBalance = (balance: Balance): string =>
                 : ""),
           )),
     `checkpoint: ${describeCheckpoint(balance.checkpoint)}`,
+    `chain tip: slot ${balance.tip.slot} (${new Date(balance.tip.timeMilliseconds).toISOString().replace(".000", "")})`,
     "",
   ].join("\n");

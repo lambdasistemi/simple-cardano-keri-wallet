@@ -196,3 +196,25 @@ test("a moment before the checkpoint is old enough, sckw balance says too young 
     /too young until \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/,
   );
 });
+
+test("sckw balance prints the chain tip it read, as its slot and its time, so that an expiry can be checked with the same command", async () => {
+  const server = await replayServer(recording);
+  try {
+    const dir = folder({
+      "singular.json": { "koios-url": server.url, "network-magic": 1 },
+      "sckw.json": walletFile(),
+    });
+    const run = await sckw(["balance"], { cwd: dir });
+    assert.equal(run.status, 0, run.stderr);
+    const tip = await recorded.tip();
+    const time = new Date(tip.timeMilliseconds)
+      .toISOString()
+      .replace(".000", "");
+    assert.ok(
+      run.stdout.split("\n").includes(`chain tip: slot ${tip.slot} (${time})`),
+      run.stdout,
+    );
+  } finally {
+    await server.close();
+  }
+});

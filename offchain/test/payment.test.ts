@@ -872,6 +872,7 @@ test("only the outputs that can be spent count toward what the wallet can pay", 
 
 test("the balance lists an output that carries a datum hash as unspendable", () => {
   const text = formatBalance({
+    tip: { slot: 1, timeMilliseconds: 1000 },
     address: walletAddress,
     outputs: [datumHashOutput],
     checkpoint: { usable: true, key: "D" + "A".repeat(43) },
