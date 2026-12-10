@@ -1,2 +1,3 @@
 # Names the census does not require a workflow step for: name, class (tool, retired, pending #issue), reason.
 format tool rewrites files in the working directory; the format-check app is the check
+vectors tool rewrites docs/vectors from the layout code; the vectors-check app is the check

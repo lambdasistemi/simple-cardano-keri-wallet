@@ -23,10 +23,17 @@ theme:
 nav:
   - Home: index.md
   - What the wallet does: what-the-wallet-does.md
+  - Layouts:
+      - Wallet address: wallet-address-layout.md
+      - Signed text: signed-text-layout.md
+      - Redeemer: redeemer-layout.md
 
 markdown_extensions:
   - admonition
   - tables
+  - pymdownx.snippets:
+      base_path: docs
+      check_paths: true
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid

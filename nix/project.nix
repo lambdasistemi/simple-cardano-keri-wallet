@@ -22,6 +22,14 @@ let
     "consumer_checkpoint_datum"
     "consumer_identity_bytes"
     "base64url"
+    # The release's published vectors and what they run on: the corpus of consumer rows, the identity vectors
+    # and the datum vectors, each with the module that checks it.
+    "consumer_table_interpretation"
+    "consumer_corpus_vectors"
+    "consumer_identity_check"
+    "consumer_identity_vectors"
+    "consumer_checkpoint_datum_check"
+    "consumer_checkpoint_datum_vectors"
   ];
 
   stdlib = pkgs.fetchFromGitHub {
@@ -31,8 +39,28 @@ let
     hash = "sha256-BDaM+JdswlPasHsI03rLl4OR7u5HsbAd3/VFaoiDTh4=";
   };
 
-  # onchain/ with its dependencies where Aiken looks for downloaded packages, and the pinned release
-  # modules in its library, so that nothing is fetched while a check runs.
+  # The published vectors and the recorded preprod fixtures, as one Aiken module the tests import. It is
+  # written from the same files the Node tests read, and it is never committed.
+  vectorsModule =
+    pkgs.runCommand "vectors.ak"
+      {
+        nativeBuildInputs = [ pkgs.nodejs ];
+        src = source [
+          ../docs/vectors
+          ../fixtures
+        ];
+      }
+      ''
+        node ${vectorsCli} aiken --vectors $src/docs/vectors --fixtures $src/fixtures/preprod > $out
+      '';
+
+  # The tables of the on-chain bech32 checksum, written by the layout code that defines it.
+  bech32Tables = pkgs.runCommand "bech32_tables.ak" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
+    node ${vectorsCli} tables > $out
+  '';
+
+  # onchain/ with its dependencies where Aiken looks for downloaded packages, the pinned release
+  # modules in its library and the generated vectors, so that nothing is fetched while a check runs.
   onchainStaged =
     pkgs.runCommand "onchain-staged"
       {
@@ -47,6 +75,42 @@ let
           module:
           "cp ${cardano-keri}/onchain/lib/cardano_keri/${module}.ak $out/lib/cardano_keri/${module}.ak"
         ) pinnedModules}
+        cp ${vectorsModule} $out/lib/sckw/vectors.ak
+        cp ${bech32Tables} $out/lib/sckw/bech32_tables.ak
+
+        # One conformance test per row of the release's corpus, the rows read out of the corpus module
+        # itself: a row added by a later release is tested without anyone editing a list.
+        corpus=$out/lib/cardano_keri/consumer_corpus_vectors.ak
+        rows=$(sed -n 's/^pub fn row_\([a-z0-9_]*\)().*/\1/p' "$corpus")
+        row_count=$(printf '%s\n' "$rows" | grep -c .)
+        test_count=$(grep -c '^test ' "$corpus")
+        if [ "$row_count" -lt 30 ] || [ "$row_count" -ne "$test_count" ]; then
+          echo "the corpus module has $row_count rows and $test_count tests" >&2
+          exit 1
+        fi
+        {
+          echo '//// GENERATED from the rows of the pinned release corpus. DO NOT EDIT.'
+          echo '//// Each row runs through the wallet filter; the rows whose tables are incomplete must fail as the release says.'
+          echo
+          echo 'use cardano_keri/consumer_corpus_vectors as corpus'
+          echo 'use sckw/conformance.{conforms, wallet_verdict}'
+          for row in $rows; do
+            echo
+            case "$row" in
+              table_*)
+                echo "test corpus_$row() fail {"
+                echo "  expect _verdict: Bool = wallet_verdict(corpus.row_$row())"
+                echo "  True"
+                echo "}"
+                ;;
+              *)
+                echo "test corpus_$row() {"
+                echo "  conforms(\"$row\", corpus.row_$row())"
+                echo "}"
+                ;;
+            esac
+          done
+        } > $out/lib/sckw/corpus_tests.ak
         cat > $out/build/packages/packages.toml <<'EOF'
         [[packages]]
         name = "aiken-lang/stdlib"
@@ -57,6 +121,43 @@ let
         chmod -R u+w $out
       '';
 
+  # The blueprint of the script: its compiled code, from which the wallet address layout is derived.
+  blueprint =
+    pkgs.runCommand "onchain-blueprint"
+      {
+        nativeBuildInputs = [
+          pkgs.aiken
+          pkgs.util-linux
+        ];
+      }
+      ''
+        cp -r ${onchainStaged} work
+        chmod -R u+w work
+        cd work
+        export HOME="$PWD/home" NO_COLOR=1 SHELL=${pkgs.runtimeShell}
+        mkdir -p "$HOME"
+        script -qec "aiken build" /dev/null </dev/null
+        test -s plutus.json
+        cp plutus.json $out
+      '';
+
+  # What `aiken check` reports for the cost tests of the script: exact memory and steps, as JSON.
+  costReport =
+    pkgs.runCommand "onchain-cost-report"
+      {
+        nativeBuildInputs = [
+          pkgs.aiken
+        ];
+      }
+      ''
+        cp -r ${onchainStaged} work
+        chmod -R u+w work
+        cd work
+        export HOME="$PWD/home" NO_COLOR=1
+        mkdir -p "$HOME"
+        aiken check --match-tests cost_ > $out
+      '';
+
   # ---------------------------------------------------------------- the Node package
 
   offchainSource = source [
@@ -65,6 +166,8 @@ let
     ../offchain/tsconfig.json
     ../offchain/src
     ../offchain/test
+    ../docs/vectors
+    ../fixtures
   ];
   offchainRoot = "${offchainSource}/offchain";
 
@@ -82,13 +185,16 @@ let
     meta.mainProgram = "sckw";
   };
 
-  # A writable copy of the Node package with its dependencies in place.
+  # The generator and the layouts, as built into the package.
+  vectorsCli = "${sckw}/lib/node_modules/simple-cardano-keri-wallet/dist/src/vectors/cli.js";
+
+  # A writable copy of the Node package, with the vectors and fixtures beside it and its dependencies in place.
   inOffchainCopy = ''
     work=$(mktemp -d)
-    cp -r ${offchainRoot}/. "$work"
+    cp -r ${offchainSource}/. "$work"
     chmod -R u+w "$work"
-    ln -s ${nodeModules}/node_modules "$work/node_modules"
-    cd "$work"
+    ln -s ${nodeModules}/node_modules "$work/offchain/node_modules"
+    cd "$work/offchain"
   '';
 
   # ---------------------------------------------------------------- the documentation
@@ -166,6 +272,14 @@ let
       '';
     };
 
+    # The signed branch costs at most half of preprod's per-transaction limits; the figures are published with the redeemer layout.
+    cost-check = {
+      runtimeInputs = [ pkgs.nodejs ];
+      text = ''
+        node ${vectorsCli} cost --costs ${costReport}
+      '';
+    };
+
     pin-check = {
       runtimeInputs = [
         pkgs.coreutils
@@ -221,10 +335,40 @@ let
     };
 
     node-tests = {
-      runtimeInputs = [ pkgs.nodejs ];
+      runtimeInputs = [
+        pkgs.nodejs
+        pkgs.aiken
+      ];
       text = ''
         ${inOffchainCopy}
+        export SCKW_PINNED_RELEASE=${cardano-keri} SCKW_BLUEPRINT=${blueprint} SCKW_COST_REPORT=${costReport} SCKW_AIKEN=${lib.getExe pkgs.aiken}
         npm test
+      '';
+    };
+
+    # The published vectors are what the layout code writes, byte for byte; a vector edited by one byte is noticed.
+    vectors-check = {
+      runtimeInputs = [
+        pkgs.nodejs
+        pkgs.coreutils
+        pkgs.findutils
+        pkgs.gnused
+      ];
+      text = ''
+        committed=${source [ ../docs/vectors ]}/docs/vectors
+        node ${vectorsCli} check --blueprint ${blueprint} --costs ${costReport} --dir "$committed"
+
+        # The check can fail: the same directory with one byte of one vector changed must be refused.
+        edited=$(mktemp -d)
+        cp "$committed"/*.json "$edited"
+        chmod -R u+w "$edited"
+        first=$(find "$edited" -name '*.json' | sort | head -n 1)
+        sed -i '0,/[0-9a-f]/s//g/' "$first"
+        if node ${vectorsCli} check --blueprint ${blueprint} --costs ${costReport} --dir "$edited" 2>/dev/null; then
+          echo "vectors-check accepted a vector with an edited byte" >&2
+          exit 1
+        fi
+        echo "an edited vector byte is refused"
       '';
     };
 
@@ -259,6 +403,19 @@ let
     sckw = {
       type = "app";
       program = lib.getExe sckw;
+    };
+    # Rewrites docs/vectors in the working directory from the layout code; vectors-check is the check.
+    vectors = {
+      type = "app";
+      program = lib.getExe (
+        pkgs.writeShellApplication {
+          name = "vectors";
+          runtimeInputs = [ pkgs.nodejs ];
+          text = ''
+            node ${vectorsCli} generate --blueprint ${blueprint} --costs ${costReport} --out docs/vectors
+          '';
+        }
+      );
     };
     # Rewrites files in the working directory; it verifies nothing.
     format = {
@@ -372,6 +529,8 @@ in
   packages = {
     inherit sckw docs;
     onchain-staged = onchainStaged;
+    onchain-blueprint = blueprint;
+    onchain-cost-report = costReport;
   };
 
   apps = baseApps // {

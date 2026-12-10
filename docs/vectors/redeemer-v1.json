@@ -1,0 +1,34 @@
+{
+  "layout": "redeemer",
+  "version": 1,
+  "vectors": [
+    {
+      "id": "signed-with-change",
+      "kind": "signed",
+      "signature": "62ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba55008",
+      "paymentIndex": 0,
+      "changeIndex": 1,
+      "cbor": "d8799f584062ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba5500800d8799f01ffff"
+    },
+    {
+      "id": "signed-without-change",
+      "kind": "signed",
+      "signature": "62ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba55008",
+      "paymentIndex": 2,
+      "cbor": "d8799f584062ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba5500802d87a80ff"
+    },
+    {
+      "id": "signed-high-positions",
+      "kind": "signed",
+      "signature": "62ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba55008",
+      "paymentIndex": 300,
+      "changeIndex": 70000,
+      "cbor": "d8799f584062ddae1b19fff86001186a89028a5377b2f32de9cd3735903f5278da7d992901523057379c8e8d3c1c772ababbd7c337709306557648990831d615bf3ba5500819012cd8799f1a00011170ffff"
+    },
+    {
+      "id": "merge",
+      "kind": "merge",
+      "cbor": "d87a80"
+    }
+  ]
+}

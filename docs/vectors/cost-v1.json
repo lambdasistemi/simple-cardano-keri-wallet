@@ -1,0 +1,71 @@
+{
+  "layout": "cost",
+  "version": 1,
+  "note": "Memory and steps of the script's branches. 'harness' is the whole test, an upper bound; 'script' is what the test costs beyond building the transaction.",
+  "ceiling": {
+    "memory": 8750000,
+    "steps": 5000000000
+  },
+  "branches": [
+    {
+      "branch": "signed, enterprise destination",
+      "harness": {
+        "memory": 4198556,
+        "steps": 1366906475
+      },
+      "transaction": {
+        "memory": 582082,
+        "steps": 203493118
+      },
+      "script": {
+        "memory": 3616474,
+        "steps": 1163413357
+      }
+    },
+    {
+      "branch": "signed, base address destination with a stake part, change carrying tokens",
+      "harness": {
+        "memory": 5899691,
+        "steps": 1855530693
+      },
+      "transaction": {
+        "memory": 723340,
+        "steps": 244393387
+      },
+      "script": {
+        "memory": 5176351,
+        "steps": 1611137306
+      }
+    },
+    {
+      "branch": "merge of two outputs",
+      "harness": {
+        "memory": 273352,
+        "steps": 96528401
+      },
+      "transaction": {
+        "memory": 80020,
+        "steps": 24129360
+      },
+      "script": {
+        "memory": 193332,
+        "steps": 72399041
+      }
+    },
+    {
+      "branch": "merge of ten outputs",
+      "harness": {
+        "memory": 791688,
+        "steps": 283392729
+      },
+      "transaction": {
+        "memory": 214724,
+        "steps": 60926984
+      },
+      "script": {
+        "memory": 576964,
+        "steps": 222465745
+      }
+    }
+  ]
+}

@@ -31,6 +31,8 @@ asset names).
 - **signed-spend-takes-one-output.** A transaction whose redeemer carries a
   signature spends exactly one output from the wallet address. Any second
   input from the same address makes every signed branch fail.
+  Every other input of that transaction is locked by a key, not by a script, so
+  no other script's spend can share its payment output.
 - **signed-text-is-rebuilt-from-the-transaction.** The signature is checked
   over one canonical text, the only text accepted for that transaction. It
   names the spent output, the payment's destination address and amount, and

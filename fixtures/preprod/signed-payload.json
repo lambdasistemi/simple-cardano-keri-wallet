@@ -1,0 +1,8 @@
+{
+  "identifier": {
+    "id": "EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y",
+    "oobi": "http://keria:3902/oobi/EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y/agent/EHKZ2H8mezWqQY8blGXzVfOTCZk-7HjhbhR89iT-bT21"
+  },
+  "payload": "{\"action\":\"unlock\",\"spend\":\"0000000000000000000000000000000000000000000000000000000000000000#0\",\"pay\":\"1000000 lovelace to addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm\"}",
+  "signature": "0BBi7_qAnDv1inMbrsR2jR19m4ZireNt0WeLzr5qY_xubaP-03q-7v6YaR4HL00vZOcgTrleD1FwqTw-cS4n4TUN"
+}
