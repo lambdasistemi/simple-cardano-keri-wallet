@@ -184,13 +184,16 @@ let
             echo "committed copy of a pinned module: $found" >&2
             status=1
           done < <(find . -name .git -prune -o -type f -name "$module.ak" -print)
-          while IFS= read -r found; do
-            if cmp -s "$found" "$pinned/$module.ak"; then
-              echo "committed copy of pinned $module: $found" >&2
-              status=1
-            fi
-          done < <(find onchain -type f -name '*.ak')
         done
+
+        # No file anywhere in the repository has the content of a pinned module, whatever its name or place.
+        pinned_sums=$(for module in ${lib.escapeShellArgs pinnedModules}; do sha256sum "$pinned/$module.ak"; done | cut -d" " -f1)
+        while read -r sum found; do
+          if grep -qx "$sum" <<< "$pinned_sums"; then
+            echo "committed copy of a pinned module: $found" >&2
+            status=1
+          fi
+        done < <(find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum)
 
         # The release is named in flake.nix and nowhere else.
         named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git || true)
@@ -320,8 +323,11 @@ let
         )
       }"
       exceptions=${self}/census-exceptions.txt
-      workflows=${self}/.github/workflows
       status=0
+
+      # What the workflows run: the `run` of every step of every job, and nothing else in them.
+      runs=$(yq -r '.jobs[].steps[]? | select(has("run")) | .run' ${self}/.github/workflows/*.yml)
+      [ -n "$runs" ] || { echo "census: the workflows have no run step" >&2; status=1; }
 
       # An exception is: name, class (tool, retired, or pending with an issue), reason.
       declare -A excused=()
@@ -339,15 +345,15 @@ let
         excused[$name]=$class
       done < "$exceptions"
 
-      # A step runs a name when a workflow line is a real nix run of it, not a mention.
+      # A name is run when a command of some run step is a nix run of it, not a mention.
       ran=0
       for name in $declared; do
         if [ -n "''${excused[$name]:-}" ]; then
           echo "census: $name excused (''${excused[$name]})"
           continue
         fi
-        if grep -hvE '^[[:space:]]*#' "$workflows"/*.yml \
-          | grep -qE "^[[:space:]]*(run:[[:space:]]+)?nix[[:space:]]+(--[a-z-]+[[:space:]]+)*run[[:space:]]+(--[a-z-]+[[:space:]]+)*\.#$name([[:space:]]|\$)"; then
+        if grep -vE '^[[:space:]]*#' <<< "$runs" \
+          | grep -qE "(^|[;&|])[[:space:]]*nix[[:space:]]+(--[a-z-]+[[:space:]]+)*run[[:space:]]+(--[a-z-]+[[:space:]]+)*\.#$name([[:space:]]|\$)"; then
           ran=$((ran + 1))
         else
           echo "census: no workflow step runs $name" >&2
