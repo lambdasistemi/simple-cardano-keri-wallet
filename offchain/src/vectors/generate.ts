@@ -118,6 +118,14 @@ const spendCases: SpendCase[] = [
     changeLovelace: 989_000_000n,
   },
   {
+    id: "payment-to-the-wallet-itself",
+    network: 0,
+    spent: { transactionId: transactionId(0x33), index: 2 },
+    destination: { header: 0x70, payment: "77".repeat(28) },
+    paymentLovelace: 2_000_000n,
+    changeLovelace: 2_000_000n,
+  },
+  {
     id: "mainnet-large-payment",
     network: 1,
     spent: { transactionId: transactionId(0xc3), index: 12 },

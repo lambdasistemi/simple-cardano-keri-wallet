@@ -10,16 +10,16 @@
     {
       "branch": "signed",
       "harness": {
-        "memory": 6263332,
-        "steps": 2101430565
+        "memory": 6262230,
+        "steps": 2101134679
       },
       "transaction": {
         "memory": 582082,
         "steps": 203493118
       },
       "script": {
-        "memory": 5681250,
-        "steps": 1897937447
+        "memory": 5680148,
+        "steps": 1897641561
       }
     },
     {

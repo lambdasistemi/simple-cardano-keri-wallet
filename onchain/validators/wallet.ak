@@ -119,7 +119,6 @@ fn signed_with_time(
                 Some(_) -> rest > 0
               }
               and {
-                rest >= 0,
                 consistent,
                 bytearray.length(signature) == 64,
                 when

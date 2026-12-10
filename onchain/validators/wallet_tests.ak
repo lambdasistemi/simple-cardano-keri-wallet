@@ -535,6 +535,98 @@ test a_change_goes_back_to_the_full_address_of_the_spent_output() {
   )
 }
 
+test a_payment_larger_than_the_spent_output_is_refused() {
+  let all = list.filter(published(), fn(v) { v.change == None })
+  and {
+    list.length(all) >= 2,
+    list.all(
+      all,
+      fn(v) {
+        let s = fixture.signed(v)
+        accepts(s) && !accepts(
+          replace_output(
+            s,
+            0,
+            fn(o) {
+              fixture.with_value(
+                o,
+                assets.from_lovelace(v.payment_lovelace + 1),
+              )
+            },
+          ),
+        )
+      },
+    ),
+  }
+}
+
+/// The owner signed a text without a change field, so nothing may be left in the spent output: value left
+/// behind, as lovelace or as a token, would be paid to whoever builds the transaction.
+test a_spend_that_leaves_value_behind_is_refused_when_the_text_names_no_change() {
+  let all = list.filter(published(), fn(v) { v.change == None })
+  and {
+    list.length(all) >= 2,
+    list.all(
+      all,
+      fn(v) {
+        let s = fixture.signed(v)
+        let richer = fn(value) {
+          Scenario {
+            ..s,
+            inputs: list.map(
+              s.inputs,
+              fn(i) {
+                Input { ..i, output: fixture.with_value(i.output, value) }
+              },
+            ),
+          }
+        }
+        and {
+          accepts(s),
+          !accepts(richer(assets.from_lovelace(v.payment_lovelace + 1_000_000))),
+          !accepts(
+            richer(
+              assets.from_lovelace(v.payment_lovelace) |> assets.merge(tokens()),
+            ),
+          ),
+        }
+      },
+    ),
+  }
+}
+
+/// A payment to the wallet's own address of exactly the change: one output could answer for both.
+test one_output_cannot_be_the_payment_and_the_change() {
+  let own = list.filter(
+    published(),
+    fn(v) { v.payment_address == fixture.wallet() },
+  )
+  and {
+    list.length(own) == 1,
+    list.all(
+      own,
+      fn(v) {
+        let s = fixture.signed(v)
+        expect Some(payment) = list.head(s.outputs)
+        accepts(s) && !accepts(
+          Scenario {
+            ..s,
+            outputs: [
+              payment,
+              fixture.lovelace_output(fixture.fee_payer(), 1_700_000),
+            ],
+            redeemer: Signed {
+              signature: v.signature,
+              payment_index: 0,
+              change_index: Some(0),
+            },
+          },
+        )
+      },
+    ),
+  }
+}
+
 test a_change_output_is_refused_when_nothing_returns() {
   let all = list.filter(published(), fn(v) { v.change == None })
   and {
@@ -883,6 +975,32 @@ test a_merge_of_outputs_at_two_stake_parts_is_refused() {
       }
     },
   )
+}
+
+/// Every run checks every input of the wallet: the run of a plain input refuses a merge that also takes an
+/// output at another stake part, without help from the run of that other input.
+test a_run_refuses_a_merge_that_also_takes_an_output_at_another_stake_part() {
+  let s = fixture.merge(3, 4_000_000)
+  let mixed = Scenario {
+    ..s,
+    inputs: list.indexed_map(
+      s.inputs,
+      fn(index, i) {
+        if index == 2 {
+          Input {
+            ..i,
+            output: Output {
+              ..i.output,
+              address: fixture.wallet_with_stake(fixture.other_stake),
+            },
+          }
+        } else {
+          i
+        }
+      },
+    ),
+  }
+  accepts(s) && !accepts(mixed)
 }
 
 test a_transaction_that_mixes_a_signed_input_and_merge_inputs_fails() {

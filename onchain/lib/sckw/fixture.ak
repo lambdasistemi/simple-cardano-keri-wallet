@@ -495,6 +495,17 @@ pub fn refused_references() -> List<(ByteArray, List<Input>)> {
       ],
     ),
     (
+      "a key of forty-eight characters",
+      [
+        reference(
+          0,
+          checkpoint_with_keys(
+            key_material([bytearray.concat(signer, "AAAA")], threshold(1)),
+          ),
+        ),
+      ],
+    ),
+    (
       "a key with a foreign character",
       [
         reference(
