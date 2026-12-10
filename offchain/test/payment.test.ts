@@ -1076,7 +1076,7 @@ test("a payment that is submitted and not seen confirmed is reported as possibly
   );
 });
 
-test("a payment whose submission the provider answered with an error is reported as possibly accepted, with its id", async () => {
+test("a payment whose submission the provider answered with an error is reported as of unknown outcome, with its id and where to look", async () => {
   const world = await worldOf();
   let paymentId: string | undefined;
   const submit = world.chain.submit;
@@ -1095,7 +1095,7 @@ test("a payment whose submission the provider answered with an error is reported
     (error: Error) => {
       assert.ok(paymentId);
       assert.ok(error.message.includes(paymentId), error.message);
-      assert.match(error.message, /may still confirm/);
+      assert.match(error.message, /outcome of the payment \S+ is unknown/);
       assert.doesNotMatch(
         error.message,
         /not sent|nothing was (built or )?sent|no payment was (built or )?(sent|submitted)/,
@@ -1149,3 +1149,109 @@ test("a refusal after a merge does not claim the wallet holds the merge output, 
     },
   );
 });
+
+// ------------------------------------------------------------------ the id is known and shown before the provider is asked
+
+const explorer = (id: string): string => `https://explorer.test/tx/${id}`;
+
+test("the id of each transaction is printed before it is handed to the provider", async () => {
+  const world = await worldOf();
+  const lines: string[] = [];
+  const atHandover: string[][] = [];
+  const submit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    atHandover.push([...lines]);
+    return submit(hex);
+  };
+  await pay(
+    {
+      ...deps(world, approverBy(owner)),
+      report: (l: string) => lines.push(l),
+      explorer,
+    },
+    { to: destination, amount: 3_000_000n },
+  );
+  assert.equal(world.submitted.length, 2);
+  world.submitted.forEach((hex, i) =>
+    assert.ok(
+      atHandover[i]!.some(
+        (l) =>
+          l.startsWith("submitting ") &&
+          l.includes(idOf(hex)) &&
+          l.includes(explorer(idOf(hex))),
+      ),
+      `transaction ${i} was handed over before its id and its link were printed`,
+    ),
+  );
+});
+
+for (const kind of ["merge", "payment"] as const) {
+  test(`a transport failure after the ${kind} was handed over ends with its id, that the outcome is unknown, and where to look`, async () => {
+    const world = await worldOf();
+    let failed: string | undefined;
+    const submit = world.chain.submit;
+    world.chain.submit = async (hex) => {
+      const first = world.submitted.length === 0;
+      if ((kind === "merge") === first) {
+        failed = idOf(hex);
+        throw new Error("fetch failed: socket hang up");
+      }
+      return submit(hex);
+    };
+    await assert.rejects(
+      pay(
+        { ...deps(world, approverBy(owner)), explorer },
+        { to: destination, amount: 3_000_000n },
+      ),
+      (error: Error) => {
+        assert.ok(
+          error instanceof Refusal,
+          `${error.constructor.name}: ${error.message}`,
+        );
+        assert.ok(failed);
+        assert.ok(
+          error.message.includes(`outcome of the ${kind} ${failed} is unknown`),
+          error.message,
+        );
+        assert.ok(error.message.includes(explorer(failed)), error.message);
+        assert.match(error.message, /before approving again/);
+        assert.doesNotMatch(
+          error.message,
+          /not sent|nothing was (built or )?sent|no payment was (built or )?sent/,
+        );
+        return true;
+      },
+    );
+  });
+
+  test(`a reply to the ${kind} that names another transaction ends with the built id, that the outcome is unknown, and where to look`, async () => {
+    const world = await worldOf();
+    let built: string | undefined;
+    const submit = world.chain.submit;
+    world.chain.submit = async (hex) => {
+      const first = world.submitted.length === 0;
+      if ((kind === "merge") === first) {
+        built = idOf(hex);
+        await submit(hex);
+        return "ee".repeat(32);
+      }
+      return submit(hex);
+    };
+    await assert.rejects(
+      pay(
+        { ...deps(world, approverBy(owner)), explorer },
+        { to: destination, amount: 3_000_000n },
+      ),
+      (error: Error) => {
+        assert.ok(built);
+        assert.ok(
+          error.message.includes(`outcome of the ${kind} ${built} is unknown`),
+          error.message,
+        );
+        assert.ok(error.message.includes(explorer(built)), error.message);
+        assert.doesNotMatch(error.message, /was submitted and/);
+        return true;
+      },
+    );
+  });
+}

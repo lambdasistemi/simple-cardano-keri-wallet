@@ -39,6 +39,11 @@ export const runPay = async (command: PayCommand): Promise<void> => {
       vault: command.vault,
       wallet: command.wallet,
       report,
+      ...(explorers[command.networkMagic]
+        ? {
+            explorer: (id: string) => `${explorers[command.networkMagic]}${id}`,
+          }
+        : {}),
       approver: cip45Approver({
         identifier: command.wallet.parameters.identifier,
         timeoutSeconds: command.timeoutSeconds,

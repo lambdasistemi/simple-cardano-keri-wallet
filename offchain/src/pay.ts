@@ -34,6 +34,8 @@ export type PayDeps = {
   report: (line: string) => void;
   /** How long to wait between two looks at the chain while a transaction confirms. */
   pollMilliseconds?: number;
+  /** Where a transaction can be looked up by its id, for the sentence that says its outcome is unknown. */
+  explorer?: (id: string) => string;
   /** How long to wait for a transaction to confirm before saying so; half an hour unless a test shortens it. */
   waitLimitMilliseconds?: number;
   /** The transaction builders; the program's own unless a test watches what is built and when. */
@@ -105,23 +107,30 @@ type Sent = {
   state: "attempted" | "submitted" | "confirmed";
 };
 
-const sentence = (s: Sent): string => {
+/**
+ * What is known of one transaction. Nothing is called submitted before the provider's reply has been checked against the id the
+ * program computed: until then, and after any failure past the hand-over, the outcome is unknown and the person is told where to look.
+ */
+const sentence = (s: Sent, explorer?: (id: string) => string): string => {
+  const look = explorer ? ` at ${explorer(s.id)}` : "";
+  if (s.state === "attempted")
+    return `the outcome of the ${s.kind} ${s.id} is unknown: check it${look} before approving again`;
   if (s.kind === "merge")
     return s.state === "confirmed"
       ? `the merge ${s.id} was confirmed`
-      : s.state === "submitted"
-        ? `the merge ${s.id} was submitted and is not yet known to be confirmed`
-        : `the merge ${s.id} was handed to the provider, whose answer was an error: it may still confirm`;
-  return s.state === "attempted"
-    ? `the payment ${s.id} was handed to the provider, whose answer was an error: it may still confirm, so look it up before paying again`
-    : `the payment ${s.id} was submitted and may still confirm: look it up before paying again`;
+      : `the merge ${s.id} was submitted and is not yet known to be confirmed`;
+  return `the payment ${s.id} was submitted and may still confirm: check it${look} before approving again`;
 };
 
 /** A refusal, followed by exactly what already happened: each transaction's id and how far it is known to have got. */
-const withWhatHappened = (message: string, sent: Sent[]): string =>
+const withWhatHappened = (
+  message: string,
+  sent: Sent[],
+  explorer?: (id: string) => string,
+): string =>
   [
     message,
-    ...sent.map(sentence),
+    ...sent.map((s) => sentence(s, explorer)),
     ...(sent.some((s) => s.kind === "payment")
       ? []
       : ["no payment was submitted"]),
@@ -135,8 +144,17 @@ export const pay = async (
   try {
     return await run(deps, request, sent);
   } catch (error) {
-    if (error instanceof Refusal && sent.length > 0)
-      throw new Refusal(withWhatHappened(error.message, sent));
+    // a failure of the transport past the hand-over is as much a refusal to go on as any other: it ends the same way
+    if (sent.length > 0 && error instanceof Error)
+      throw new Refusal(
+        withWhatHappened(
+          error instanceof Refusal
+            ? error.message
+            : error.message.split("\n")[0]!,
+          sent,
+          deps.explorer,
+        ),
+      );
     throw error;
   }
 };
@@ -224,12 +242,15 @@ const run = async (
     const signed = signUnsigned(unsigned, vault.witness(fromHex(unsigned.id)));
     const record: Sent = { id: unsigned.id, kind, state: "attempted" };
     sent.push(record);
+    report(
+      `submitting ${unsigned.id}${deps.explorer ? ` (${deps.explorer(unsigned.id)})` : ""}`,
+    );
     const id = await chain.submit(signed);
-    record.state = "submitted";
     if (id !== unsigned.id)
       throw new Refusal(
-        `the provider accepted transaction ${id}, not the one built (${unsigned.id})`,
+        `the provider's reply names transaction ${id}, not the one built`,
       );
+    record.state = "submitted";
     return id;
   };
 
