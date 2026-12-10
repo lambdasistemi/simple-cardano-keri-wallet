@@ -1,0 +1,17 @@
+name = "lambdasistemi/simple-cardano-keri-wallet"
+version = "0.0.0"
+compiler = "v1.1.23"
+plutus = "v3"
+description = "The simple Cardano KERI wallet: spending script"
+
+[repository]
+user = "lambdasistemi"
+project = "simple-cardano-keri-wallet"
+platform = "github"
+
+[[dependencies]]
+name = "aiken-lang/stdlib"
+version = "v2.2.0"
+source = "github"
+
+[config]

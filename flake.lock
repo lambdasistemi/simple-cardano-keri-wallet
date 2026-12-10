@@ -1,0 +1,45 @@
+{
+  "nodes": {
+    "cardano-keri": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796721056,
+        "narHash": "sha256-joKIVIcUM23SRgMa6AVN6WtU1L0ib9roamaLDXRClEU=",
+        "owner": "lambdasistemi",
+        "repo": "cardano-keri",
+        "rev": "b4cc5fc9385fbbb2377248a8f935fcba622b0bb1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lambdasistemi",
+        "ref": "v0.6.0",
+        "repo": "cardano-keri",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1784120854,
+        "narHash": "sha256-KesHgItiZPgGX740axSiQLcIQ8D24MDqNpkKYWIek8k=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "753cc8a3a87467296ddd1fa93f0cc3e81120ee46",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "753cc8a3a87467296ddd1fa93f0cc3e81120ee46",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "cardano-keri": "cardano-keri",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

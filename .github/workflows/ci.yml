@@ -16,5 +16,136 @@ jobs:
     runs-on: nixos
     steps:
       - uses: actions/checkout@v6
-      - name: Stub CI
-        run: echo "CI stub, replaced by the real CI in the first pull request"
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Build every package, the development shell and every check
+        run: >-
+          nix build --quiet
+          .#sckw
+          .#docs
+          .#onchain-staged
+          .#devShells.x86_64-linux.default.inputDerivation
+      - name: Run every flake check
+        run: nix flake check --quiet --no-eval-cache
+
+  aiken-check:
+    name: Aiken check
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Aiken check
+        run: nix run --quiet .#aiken-check
+
+  pin-check:
+    name: Pinned release
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Pinned release
+        run: nix run --quiet .#pin-check
+
+  node-types:
+    name: Node types
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Node types
+        run: nix run --quiet .#node-types
+
+  node-tests:
+    name: Node tests
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Node tests
+        run: nix run --quiet .#node-tests
+
+  format-check:
+    name: Format check
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Format check
+        run: nix run --quiet .#format-check
+
+  docs-build:
+    name: Docs build
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Docs build
+        run: nix run --quiet .#docs-build
+
+  census:
+    name: Census
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Census
+        run: nix run --quiet .#census
+
+  sckw-smoke:
+    name: Command line smoke
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Command line smoke
+        run: nix run --quiet .#sckw -- --help
+
+  dev-shell:
+    name: Dev shell
+    needs: build-gate
+    runs-on: nixos
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Enter the shell and run each tool it carries
+        run: >-
+          nix develop --quiet -c sh -euc
+          'aiken --version && node --version && just --list &&
+          prettier --version && nixfmt --version && mkdocs --version'

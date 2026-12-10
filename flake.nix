@@ -1,0 +1,35 @@
+{
+  description = "The simple Cardano KERI wallet";
+
+  inputs = {
+    # The same nixpkgs revision cardano-keri builds with, so that Aiken is the same compiler (v1.1.23).
+    nixpkgs.url = "github:NixOS/nixpkgs/753cc8a3a87467296ddd1fa93f0cc3e81120ee46";
+
+    # The cardano-keri release the wallet is built against. This is the only place that names it:
+    # moving to another release is a change of this one line, followed by regenerating the vectors.
+    cardano-keri = {
+      url = "github:lambdasistemi/cardano-keri/v0.6.0";
+      flake = false;
+    };
+  };
+
+  outputs =
+    {
+      self,
+      nixpkgs,
+      cardano-keri,
+    }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+      project = import ./nix/project.nix { inherit pkgs self cardano-keri; };
+    in
+    {
+      packages.${system} = project.packages // {
+        default = project.packages.sckw;
+      };
+      apps.${system} = project.apps;
+      checks.${system} = project.checks;
+      devShells.${system}.default = project.devShell;
+    };
+}

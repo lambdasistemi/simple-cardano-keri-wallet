@@ -1,0 +1,8 @@
+node_modules/
+dist/
+result
+result-*
+site/
+onchain/build/
+onchain/lib/cardano_keri/
+onchain/aiken.lock
