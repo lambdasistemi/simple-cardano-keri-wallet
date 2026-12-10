@@ -535,6 +535,55 @@ test a_change_goes_back_to_the_full_address_of_the_spent_output() {
   )
 }
 
+/// A signed payment to another instance of the wallet that also merges that instance's outputs into the
+/// payment output: the merge rule of the destination is satisfied by an output that is also the payment, so the
+/// builder would keep what the payment was meant to deliver.
+test a_payment_to_a_wallet_is_refused_when_the_transaction_also_spends_that_wallets_outputs() {
+  let all = list.filter(
+    published(),
+    fn(v) {
+      v.change == None && v.payment_address.payment_credential == Script(
+        #"22222222222222222222222222222222222222222222222222222222",
+      )
+    },
+  )
+  and {
+    list.length(all) == 1,
+    list.all(
+      all,
+      fn(v) {
+        let alice = fixture.signed(v)
+        let bob_inputs = [
+          fixture.wallet_input(
+            3,
+            fixture.lovelace_output(v.payment_address, 1_000_000),
+          ),
+          fixture.wallet_input(
+            4,
+            fixture.lovelace_output(v.payment_address, 1_500_000),
+          ),
+        ]
+        // Bob's two outputs merged into one output of exactly the payment: the payment output is the merge output.
+        let together = Scenario {
+          ..alice,
+          inputs: list.concat(alice.inputs, bob_inputs),
+        }
+        expect Some(first_of_bob) = list.head(bob_inputs)
+        let bobs_run = Scenario {
+          ..together,
+          own: first_of_bob.output_reference,
+          redeemer: Merge,
+        }
+        and {
+          accepts(alice),
+          accepts(bobs_run),
+          !accepts(together),
+        }
+      },
+    ),
+  }
+}
+
 test a_payment_larger_than_the_spent_output_is_refused() {
   let all = list.filter(published(), fn(v) { v.change == None })
   and {

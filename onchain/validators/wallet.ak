@@ -51,6 +51,22 @@ fn change_is_exact(spent: Output, change: Output, change_lovelace: Int) -> Bool 
   }
 }
 
+// Nothing else the transaction spends may sit at the payment's address. An output the destination spends in the
+// same transaction, a merge of its own outputs included, could be the very output that is counted as this
+// payment, and whoever builds the transaction would keep what the payment was meant to deliver.
+fn spends_from_destination(
+  inputs: List<Input>,
+  spent_reference: OutputReference,
+  destination: Address,
+) -> Bool {
+  list.any(
+    inputs,
+    fn(input) {
+      input.output_reference != spent_reference && input.output.address.payment_credential == destination.payment_credential
+    },
+  )
+}
+
 fn signed_spend(
   parameters: Parameters,
   spent: Output,
@@ -120,6 +136,11 @@ fn signed_with_time(
               }
               and {
                 consistent,
+                !spends_from_destination(
+                  transaction.inputs,
+                  spent_reference,
+                  payment.address,
+                ),
                 bytearray.length(signature) == 64,
                 when
                   signed_text(
