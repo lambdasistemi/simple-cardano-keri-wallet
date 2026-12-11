@@ -88,6 +88,11 @@ jobs:
           mkdir bundle
           cp -L "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.tar.gz "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.SHA256SUMS "$RUNNER_TEMP/bundle/$FORMULA.rb" bundle/
           ls -l bundle
+      - name: The pre-release bundle builds
+        if: github.event_name == 'pull_request'
+        env:
+          PACKAGE_VERSION: ${{ steps.mode.outputs.package_version }}
+        run: SCKW_RELEASE_TAG="v$PACKAGE_VERSION-rc.0" nix build --quiet --impure --no-link .#darwin-pre-release-artifacts
       - name: The checksums verify the tarball
         run: cd bundle && shasum -a 256 --check ./sckw-*-aarch64-darwin.SHA256SUMS
       - name: Run the program of the tarball
