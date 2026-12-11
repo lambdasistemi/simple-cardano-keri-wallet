@@ -176,6 +176,16 @@ test("events that do not run s = 0, 1, 2, … are refused out-of-sequence: a gap
   refused("out-of-sequence", () => select(bytes(0, 2, 1), A));
   refused("out-of-sequence", () => select(bytes(1, 0), A));
   refused("out-of-sequence", () => select(bytes(0, 0), A));
+  // a second inception whose sequence number and prior digest follow on
+  const second = message(
+    { ...event("icp", A, 1, "D1", "D0") },
+    group(filler(1)),
+  );
+  refused("out-of-sequence", () => select(stream(mine[0]!.bytes, second), A));
+  // a first event that is not an inception, followed by an inception that numbers on from it
+  const rotFirst = message(event("rot", A, 0, "D0"), group(filler(1)));
+  const icpNext = message(event("icp", A, 1, "D1", "D0"), group(filler(1)));
+  refused("out-of-sequence", () => select(stream(rotFirst, icpNext), A));
   // an inception that is not the first event of the identifier
   const another = message(event("icp", A, 0, "Dother"), group(filler(1)));
   refused("out-of-sequence", () =>

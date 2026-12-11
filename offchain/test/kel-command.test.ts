@@ -258,6 +258,7 @@ test("a wallet app whose identifier is not the one the URL names is refused iden
 test("a wallet app that never connects is refused when the time is up, and the link is closed", async () => {
   const { out } = scratch();
   const closed: string[] = [];
+  const started = Date.now();
   await assert.rejects(
     runKel(
       options(out, {
@@ -271,6 +272,8 @@ test("a wallet app that never connects is refused when the time is up, and the l
       /did not .* within 0\.05 seconds/.test(error.message),
   );
   assert.deepEqual(closed, ["closed"]);
+  // 0.05 seconds were given: a wait that ran on for seconds did not keep to the time
+  assert.ok(Date.now() - started < 5000, `took ${Date.now() - started} ms`);
 });
 
 /** A disk that fills up: it takes the first half of what it is given, at the path it is given, then fails. */
