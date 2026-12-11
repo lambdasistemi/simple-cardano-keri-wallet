@@ -168,6 +168,22 @@ The program checks the signature against the identity's current key, as the chec
 anything. A signature by another key is refused there, in one line naming the first characters of the checkpoint's key. Only then does
 it build the transaction, evaluate it through Koios, sign it with the vault's key, submit it and wait.
 
+## Hand your identity to ckeri
+
+`ckeri registry register` and every later `ckeri registry advance` take a file with the key events of your identity. Veridian has no
+export for it; what it shares is an OOBI address, and the answer at that address mixes your identity's events with the agent's own
+identifiers and other records. `sckw kel` fetches the answer once and keeps only your identity's own inception, rotations and
+interactions, byte for byte, with their signatures.
+
+```sh
+sckw kel --oobi http://127.0.0.1:3902/oobi/EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y/agent/EHKZ2H8mezWqQY8blGXzVfOTCZk-7HjhbhR89iT-bT21 --out kel.cesr
+sckw kel --out kel.cesr
+```
+
+The second form shows the QR code and the link of the wallet app, as a payment does; the app gives the identifier and its OOBI address,
+and the identifier must be the one the address names. The command needs neither settings file. The file is written whole or not at
+all: a refusal leaves whatever was at `--out` as it was. The format of the file is on its [own page](kel-file-layout.md).
+
 ## What was recorded on preprod
 
 The run above was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
@@ -246,6 +262,9 @@ command's help. The ones you will meet:
 | the merge M was confirmed; no payment was submitted                               | the merge is done and stays; run the command again                                                                                                                                                                                                          |
 | the outcome of the merge or payment P is unknown                                  | approve again only when the chain tip printed by `sckw balance` is later than the time given beside P and `sckw balance` still lists the output the earlier text named                                                                                      |
 | the payment P was submitted and may still confirm                                 | the same: wait for the time given, then check both conditions before approving again                                                                                                                                                                        |
+| no-inception, delegated, out-of-sequence (from `sckw kel`)                        | the answer does not hold a plain key event log of that identifier: no inception, a delegated identifier, or a gap or repeat in the sequence                                                                                                                 |
+| unframeable-stream at offset N (from `sckw kel`)                                  | the answer is cut short or holds bytes that are not messages; fetch it again                                                                                                                                                                                |
+| fetch-failed, no-oobi-url, identifier-mismatch (from `sckw kel`)                  | the address could not be fetched, names no identifier, or is not the wallet app's identity                                                                                                                                                                  |
 
 ## The program's own help
 
@@ -262,6 +281,7 @@ Usage: sckw COMMAND [OPTIONS]
 Commands:
   balance  show the wallet address, its outputs, whether the identity's checkpoint allows a payment, and the chain tip it read
   pay      pay from the wallet, approved by a signature from the identity's wallet app
+  kel      write an identifier's key event log from its OOBI address, in the file ckeri registry takes
 
 Options:
   --version  print the version and the commit this build comes from
@@ -306,7 +326,7 @@ Required:
 Options:
   --vault FILE            the Singular vault whose key pays the fee and stands as collateral; variable SINGULAR_VAULT; key "vault" of singular.json
   --passphrase-fd N       read the vault's passphrase, one line, from this open descriptor; without it the passphrase is typed at a prompt with the echo off
-  --timeout SECONDS       how long to wait for the wallet app to sign; default: 600
+  --timeout SECONDS       how long to wait for the wallet app; default: 600
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json
   --network-magic N       the network: 1 for preprod, 2 for preview, 764824073 for mainnet; variable SINGULAR_NETWORK_MAGIC; key "network-magic" of singular.json
   --config FILE           the Singular settings file; variable SINGULAR_CONFIG; default: singular.json in the folder the command runs from, if there is one
@@ -320,6 +340,32 @@ current key, and only then builds, evaluates and submits the transaction.
 
 Example:
   sckw pay --to addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm --amount 5000000 --passphrase-fd 3 3<passphrase.txt
+
+Exit status: 0 done; 1 refused, with the reason on one line; 2 the command line is wrong.
+```
+
+<!-- quoted from the program: sckw kel --help -->
+
+```text
+Usage: sckw kel --out FILE [OPTIONS]
+
+write an identifier's key event log from its OOBI address, in the file ckeri registry takes.
+
+Required:
+  --out FILE              where to write the key event log; nothing is written when the command refuses
+
+Options:
+  --oobi URL              the OOBI address of the identifier, whose answer holds its events; without it the wallet app gives it
+  --timeout SECONDS       how long to wait for the wallet app; default: 600
+  --help                  print this text
+
+One request fetches the OOBI answer, which mixes the identifier's events with the agent's own identifiers and
+other records. Only the identifier's own inception, rotations and interactions are kept, byte for byte, with their
+signatures. Without --oobi a QR code and a link are shown for the wallet app, which gives the identifier and its OOBI.
+A delegated identifier, a gap in the sequence or an answer that cannot be read is refused and nothing is written.
+
+Example:
+  sckw kel --oobi http://127.0.0.1:3902/oobi/EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y/agent/EHKZ2H8mezWqQY8blGXzVfOTCZk-7HjhbhR89iT-bT21 --out kel.cesr
 
 Exit status: 0 done; 1 refused, with the reason on one line; 2 the command line is wrong.
 ```

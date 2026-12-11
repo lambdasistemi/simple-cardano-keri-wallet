@@ -23,6 +23,7 @@ test("--help names the version first and fits one screen, each command with a li
   assert.ok(text.length <= 30, `${text.length} lines`);
   assert.ok(text.some((l) => /^\s+balance\s+\S/.test(l)));
   assert.ok(text.some((l) => /^\s+pay\s+\S/.test(l)));
+  assert.ok(text.some((l) => /^\s+kel\s+\S/.test(l)));
   assert.ok(
     text.some((l) => /sckw (pay|balance) --help/.test(l)),
     "no pointer to the help of a command",

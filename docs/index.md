@@ -34,6 +34,6 @@ exactly the payment the transaction makes.
 
 The wallet works on preprod. The repository holds the script with its tests, the published layouts (how the wallet address is
 derived in [wallet address](wallet-address-layout.md), the text that is signed in [signed text](signed-text-layout.md), and what a
-spend carries and costs in [redeemer](redeemer-layout.md)), and the command line. The [user guide](user-guide.md) takes you from
+spend carries and costs in [redeemer](redeemer-layout.md), and the file `sckw kel` writes in [key event log file](kel-file-layout.md)), and the command line. The [user guide](user-guide.md) takes you from
 installing the program to a confirmed payment, with the transactions it made on preprod and the three refusals of the script recorded
 against real transactions.
