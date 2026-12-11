@@ -98,8 +98,10 @@ Make a folder for everything of this page, and enter the shell of the tutorial: 
 ```sh
 mkdir keri-tutorial
 cd keri-tutorial
-nix shell --ignore-env --keep-env-var HOME --keep-env-var TERM 'github:lambdasistemi/simple-cardano-keri-wallet/main#tutorial' --command bash
+nix shell --accept-flake-config --ignore-env --keep-env-var HOME --keep-env-var TERM 'github:lambdasistemi/simple-cardano-keri-wallet/main#tutorial' --command bash
 ```
+
+The flag of `nix shell --accept-flake-config` lets Nix use the two binary caches the wallet's flake names (`paolino.cachix.org` and `cache.iog.io`), where these programs are already built. Without it Nix does not use them and builds every program from source, which takes hours. Nix uses the caches only for a user it trusts: if it prints a line saying it ignores an untrusted substituter, add your user name to `trusted-users` in `/etc/nix/nix.conf` and restart the Nix daemon.
 
 Everything below is typed in that shell, in that folder. If you leave the shell, enter it again with the last line above; the values you
 copied into it (`ADDRESS`, `AID`, `BOOKING`) are gone with it, so set them again. The shell clears your environment and keeps only `HOME` and `TERM`. Check that all three programs answer:

@@ -183,6 +183,8 @@ jobs:
         with:
           name: paolino
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Build the tutorial package, so that its closure reaches the cache
+        run: nix build --quiet --no-link .#tutorial
       - name: Tutorial shell
         run: nix run --quiet .#tutorial-shell
 

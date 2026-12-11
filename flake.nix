@@ -1,6 +1,17 @@
 {
   description = "The simple Cardano KERI wallet";
 
+  nixConfig = {
+    extra-substituters = [
+      "https://paolino.cachix.org"
+      "https://cache.iog.io"
+    ];
+    extra-trusted-public-keys = [
+      "paolino.cachix.org-1:ecmgO3CXdgSWA2cHlm4srknd/cLFMLmK3i3NrzeDFaE="
+      "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ="
+    ];
+  };
+
   inputs = {
     # The same nixpkgs revision cardano-keri builds with, so that Aiken is the same compiler (v1.1.23).
     nixpkgs.url = "github:NixOS/nixpkgs/753cc8a3a87467296ddd1fa93f0cc3e81120ee46";
