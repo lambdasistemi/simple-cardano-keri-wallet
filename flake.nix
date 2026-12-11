@@ -23,6 +23,12 @@
       url = "github:lambdasistemi/cardano-keri/v0.6.0";
       flake = false;
     };
+
+    # The programs the tutorial page runs: ckeri and singular as the release publishes them, in the shell of its demo. The same release as above.
+    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain";
+
+    # The sckw the tutorial page installs, at the release it states: the check builds this one, so the page and the check name the same program.
+    sckw-released.url = "github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0";
   };
 
   outputs =
@@ -32,6 +38,8 @@
       bundlers,
       dev-assets,
       cardano-keri,
+      cardano-keri-release,
+      sckw-released,
     }:
     let
       linux = "x86_64-linux";
@@ -41,7 +49,12 @@
         system:
         import ./nix/project.nix {
           pkgs = pkgsOf system;
-          inherit self cardano-keri;
+          inherit
+            self
+            cardano-keri
+            cardano-keri-release
+            sckw-released
+            ;
         };
 
       # The checks, apps and documentation of the wallet exist for x86_64-linux only.

@@ -2,6 +2,8 @@
   pkgs,
   self,
   cardano-keri,
+  cardano-keri-release,
+  sckw-released,
 }:
 let
   inherit (pkgs) lib;
@@ -212,6 +214,18 @@ let
     meta.mainProgram = "sckw";
   };
 
+  # ckeri and singular as the release's demo shell carries them: the shell is a development shell, whose one package is the folder of the programs.
+  releaseShell = cardano-keri-release.devShells.${pkgs.stdenv.hostPlatform.system}.demo;
+  releasePrograms = builtins.head releaseShell.nativeBuildInputs;
+  # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell, and the sckw the
+  # tutorial page installs.
+  lock = builtins.fromJSON (builtins.readFile ../flake.lock);
+  releaseTag = lock.nodes.cardano-keri.original.ref;
+  releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
+  sckwReleased = sckw-released.packages.${pkgs.stdenv.hostPlatform.system}.sckw;
+  # the reference the page installs sckw from, as flake.lock records the input: a release tag, or a full commit
+  sckwRef = lock.nodes.sckw-released.original.ref or lock.nodes.sckw-released.original.rev;
+
   # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
   # The blueprint is built from this package's layouts, so it cannot be inside it.
   sckw =
@@ -350,10 +364,11 @@ let
           fi
         done < <(find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum)
 
-        # The release is named in flake.nix and nowhere else.
-        named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git || true)
-        if [ "$named" != "./flake.nix" ]; then
-          echo "the release must be named in flake.nix only; found in: $named" >&2
+        # The release is named in flake.nix, in the tutorial page, which the reader must type it from, and in the transcript of the run of that page, which records what was typed; the tutorial check fails
+        # when the page names another release than the flake pins.
+        named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git | sort | paste -sd' ' || true)
+        if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./docs/tutorial.md ./flake.nix" ]; then
+          echo "the release must be named in flake.nix, docs/tutorial.md and the rehearsal transcript only; found in: $named" >&2
           status=1
         fi
 
@@ -381,6 +396,28 @@ let
         sckw pay --help | grep -q -- '--passphrase-fd'
         sckw kel --help | grep -q -- '--oobi'
         echo "sckw ${version} (commit ${commit}): the overview and the help of each command answer"
+      '';
+    };
+
+    # The tutorial page names only commands and flags that the built programs of its stated versions have, and no registry deployment command.
+    # The same check proves, on copies of the page, that it refuses an invented flag, an invented command and a deployment command.
+    tutorial-check = {
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.gawk
+        pkgs.gnugrep
+        pkgs.gnused
+      ];
+      text = ''
+        committed=${
+          source [
+            ../docs/tutorial.md
+            ../tools/check-tutorial.sh
+          ]
+        }
+        bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
+          ${lib.getExe sckwReleased} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular \
+          ${releaseTag} ${sckwRef} ${releaseShellTag}
       '';
     };
 
