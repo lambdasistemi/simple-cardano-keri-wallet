@@ -42,28 +42,6 @@ export const httpTransport =
     return { status: response.status, body: parsed };
   };
 
-/** The provider's answers with the token taken out, so that nothing sckw reports of them, whole or cut short, can carry it. */
-export const withoutToken = (
-  transport: Transport,
-  token?: string,
-): Transport => {
-  if (token === undefined) return transport;
-  const removed = "[token removed]";
-  const asJson = JSON.stringify(token).slice(1, -1);
-  const clean = (text: string): string =>
-    text.replaceAll(asJson, removed).replaceAll(token, removed);
-  return async (request) => {
-    const { status, body } = await transport(request);
-    return {
-      status,
-      body:
-        typeof body === "string"
-          ? clean(body)
-          : (JSON.parse(clean(JSON.stringify(body))) as unknown),
-    };
-  };
-};
-
 export type Recording = {
   version: 1;
   network: string;

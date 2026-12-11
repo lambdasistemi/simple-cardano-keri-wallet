@@ -3,7 +3,8 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { koios } from "../src/chain/koios.js";
-import { httpTransport, withoutToken } from "../src/chain/transport.js";
+import { httpTransport } from "../src/chain/transport.js";
+import { removeToken } from "../src/settings.js";
 import { replayServer, type Received } from "./support/replay-server.js";
 import {
   fixturePassphrase,
@@ -106,9 +107,9 @@ test("the variable SINGULAR_KOIOS_TOKEN_FILE gives the token", async () => {
 
 test("a flag beats the variable, and the variable beats the key, for the token file", async () => {
   const tokens = {
-    flag: "ZQ7k-token-of-the-flag",
-    variable: "ZQ7k-token-of-the-variable",
-    key: "ZQ7k-token-of-the-key",
+    flag: "ZQ7k-token-of-the-flag-0123456789abc",
+    variable: "ZQ7k-token-of-the-variable-0123456789",
+    key: "ZQ7k-token-of-the-key-0123456789abcde",
   };
   const servers = {
     flag: await replayServer(recording, { requireToken: tokens.flag }),
@@ -338,6 +339,8 @@ test("a provider that wants a token refuses balance when the setting is absent",
 
 // -- bad-token-file-refused-before-any-request -------------------------------------------------------------------
 
+const filler = "a".repeat(20);
+
 const badFiles: {
   name: string;
   /** What the token file holds, or `undefined` when there is none, or `"directory"`. */
@@ -349,38 +352,48 @@ const badFiles: {
   { name: "empty", content: "", reason: /is empty/ },
   { name: "only white space", content: " \n\t \r\n", reason: /is empty/ },
   {
+    name: "shorter than 32 characters",
+    content: `SECRETONE${"a".repeat(21)}\n`,
+    reason: /shorter than 32 characters/,
+  },
+  {
+    name: "hexadecimal digits only",
+    content: "0123456789abcdef".repeat(2),
+    reason: /hexadecimal digits only/,
+  },
+  {
     name: "white space inside",
-    content: "SECRETONE SECRETTWO\n",
-    reason: /not one header value/,
+    content: `SECRETONE${filler} SECRETTWO${filler}\n`,
+    reason: /letters, digits/,
   },
   {
     name: "a tab inside",
-    content: "SECRETONE\tSECRETTWO",
-    reason: /not one header value/,
+    content: `SECRETONE${filler}\tSECRETTWO${filler}`,
+    reason: /letters, digits/,
   },
   {
     name: "two lines",
-    content: "SECRETONE\nSECRETTWO\n",
-    reason: /not one header value/,
+    content: `SECRETONE${filler}\nSECRETTWO${filler}\n`,
+    reason: /letters, digits/,
   },
   {
     name: "a control character inside",
-    content: "SECRETONE\u0001SECRETTWO",
-    reason: /not one header value/,
+    content: `SECRETONE${filler}\u0001SECRETTWO${filler}`,
+    reason: /letters, digits/,
   },
   {
-    name: "a delete character inside",
-    content: "SECRETONE\u007fSECRETTWO",
-    reason: /not one header value/,
+    name: "a character outside the alphabet",
+    content: `SECRETONE${filler}€SECRETTWO${filler}`,
+    reason: /letters, digits/,
   },
   {
-    name: "a character no header carries",
-    content: "SECRETONE€SECRETTWO",
-    reason: /not one header value/,
+    name: "padding before the end",
+    content: `SECRETONE${filler}=SECRETTWO${filler}`,
+    reason: /letters, digits/,
   },
 ];
 
-const secretParts = ["SECRETONE", "SECRETTWO"];
+const secretParts = ["SECRETONE", "SECRETTWO", "0123456789abcdef"];
 
 const prepare = (url: string, content: string | undefined | "directory") => {
   const dir = withToken(url, {}, {});
@@ -482,22 +495,17 @@ test("the token is not printed by a successful balance", async () => {
   }
 });
 
-// A token may hold a quotation mark and a backslash: a JSON answer that quotes it spells it differently.
-const awkward = 'ZQ7k"fake\\koios-token-0123456789';
-
-for (const { name, secret, json, padding } of [
-  { name: "plain text", secret: token, json: false, padding: 0 },
+for (const { name, json, padding } of [
+  { name: "plain text", json: false, padding: 0 },
   {
     name: "plain text cut inside the token by the length of the report",
-    secret: token,
     json: false,
     // the report keeps 200 characters of the answer: 189 and "Bearer " leave the first four of the token inside
     padding: 189,
   },
-  { name: "JSON", secret: awkward, json: true, padding: 0 },
+  { name: "JSON", json: true, padding: 0 },
   {
     name: "JSON cut inside the token by the length of the report",
-    secret: awkward,
     json: true,
     // the answer opens with {"error":{"message":" (21 characters), then the padding and "Bearer ": the token starts at 196
     padding: 168,
@@ -508,18 +516,14 @@ for (const { name, secret, json, padding } of [
       echo: { padding, json },
     });
     try {
-      const dir = withToken(
-        server.url,
-        { "koios-token-file": "koios.token" },
-        { "koios.token": secret },
-      );
+      const dir = withToken(server.url, { "koios-token-file": "koios.token" });
       const run = await sckw(["balance"], { cwd: dir });
       assert.equal(run.status, 1, run.stderr);
       // the control: the provider did quote the token, and the program does report what the provider answered
       assert.ok(server.echoed() > 0, "the provider was never sent the token");
-      assert.equal(server.received[0]!.authorization, `Bearer ${secret}`);
+      assert.equal(server.received[0]!.authorization, bearer);
       assert.match(run.stderr, /answered 500/);
-      assert.deepEqual(surfaced(run.stdout + run.stderr, secret), []);
+      assert.deepEqual(surfaced(run.stdout + run.stderr, token), []);
     } finally {
       await server.close();
     }
@@ -561,48 +565,79 @@ test("the user guide lists the token setting: its flag, its variable and its key
   assert.match(prose, /koios-token-file/);
 });
 
-// The provider's text reaches the output by more than one road: the refusal of a failed request, the reason of a failed
-// evaluation (an answer with status 200) and the transaction id a submission answers with.
+// -- the program reads what the provider says as it is said -------------------------------------------------------
 
-const evaluationOf = async (url: string, withRemoval: boolean) => {
-  const sent = httpTransport(url, token);
-  return koios(withRemoval ? withoutToken(sent, token) : sent).evaluate(
-    "84a400",
-  );
-};
-
-test("the reason of a failed evaluation, which the provider answers with status 200, does not carry the token the provider quoted", async () => {
-  const server = await replayServer(recording, {
-    echo: { padding: 0, json: true, status: 200 },
-  });
+test("a token with = padding is accepted, and goes out whole", async () => {
+  const padded = `${token}==`;
+  const server = await replayServer(recording, { requireToken: padded });
   try {
-    // the control: without the removal the reason does quote the token, so the check below can fail
-    const raw = await evaluationOf(server.url, false);
-    assert.equal(raw.ok, false);
-    assert.ok(
-      !raw.ok && raw.reason.includes(token),
-      "the provider did not quote the token",
+    const dir = withToken(
+      server.url,
+      { "koios-token-file": "koios.token" },
+      { "koios.token": `${padded}\n` },
     );
-    const evaluation = await evaluationOf(server.url, true);
-    assert.equal(evaluation.ok, false);
-    assert.ok(!evaluation.ok);
-    assert.deepEqual(surfaced(evaluation.reason, token), []);
+    const run = await sckw(["balance"], { cwd: dir });
+    assert.equal(run.status, 0, run.stderr);
+    everyRequestCarries(server.received, `Bearer ${padded}`);
   } finally {
     await server.close();
   }
 });
 
-test("the transaction id a submission answers with does not carry the token the provider quoted", async () => {
+/** The recorded answers with the token written into data the program decodes and prints: the name of an asset. */
+const recordingWithToken = (): typeof recording => {
+  const copy = structuredClone(recording);
+  const entry = copy.entries.find((e) => e.request.path === "/address_utxos")!;
+  const rows = entry.response.body as { asset_list?: unknown }[];
+  rows[0]!.asset_list = [
+    { policy_id: "aa".repeat(28), asset_name: token, quantity: "1" },
+  ];
+  return copy;
+};
+
+test("removing the token from what is written does not change what is read: an answer holding the token's characters gives the same balance with and without the setting", async () => {
+  const served = recordingWithToken();
+  const without = await replayServer(served);
+  const withSetting = await replayServer(served, { requireToken: token });
+  try {
+    const plain = await sckw(["balance"], {
+      cwd: withToken(without.url, {}, {}),
+    });
+    const keyed = await sckw(["balance"], {
+      cwd: withToken(withSetting.url, { "koios-token-file": "koios.token" }),
+    });
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.equal(keyed.status, 0, keyed.stderr);
+    // the control: the answer does hold the token, and without the setting the program prints it as it reads it
+    assert.ok(plain.stdout.includes(token), plain.stdout);
+    // the output differs in the place of the token and nowhere else
+    assert.equal(
+      keyed.stdout.replaceAll("[token removed]", token),
+      plain.stdout,
+    );
+    assert.deepEqual(surfaced(keyed.stdout + keyed.stderr, token), []);
+  } finally {
+    await Promise.all([without.close(), withSetting.close()]);
+  }
+});
+
+test("the text a refusal reports of the provider's answer has the token taken out before it is cut, and the evaluation reason too", async () => {
   const server = await replayServer(recording, {
-    echo: { padding: 0, json: false, status: 200 },
+    echo: { padding: 0, json: true, status: 200 },
   });
   try {
-    const raw = await koios(httpTransport(server.url, token)).submit("84a400");
-    assert.ok(raw.includes(token), "the provider did not quote the token");
-    const id = await koios(
-      withoutToken(httpTransport(server.url, token), token),
-    ).submit("84a400");
-    assert.deepEqual(surfaced(id, token), []);
+    const sent = httpTransport(server.url, token);
+    // the control: unscrubbed, the reason does quote the token
+    const raw = await koios(sent).evaluate("84a400");
+    assert.ok(
+      !raw.ok && raw.reason.includes(token),
+      "the provider did not quote the token",
+    );
+    const scrubbed = await koios(sent, (text) =>
+      removeToken(text, token),
+    ).evaluate("84a400");
+    assert.ok(!scrubbed.ok);
+    assert.deepEqual(surfaced(scrubbed.reason, token), []);
   } finally {
     await server.close();
   }

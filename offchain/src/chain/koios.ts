@@ -44,8 +44,14 @@ const output = (o: KoiosOutput): ChainOutput => ({
     : {}),
 });
 
-/** The chain, read and written through a Koios provider reached by `transport`. */
-export const koios = (transport: Transport): Chain => {
+/**
+ * The chain, read and written through a Koios provider reached by `transport`. What the provider answered and is reported
+ * as text, in a refusal or the reason of a failed evaluation, goes through `scrub` first; what is decoded is left as it is.
+ */
+export const koios = (
+  transport: Transport,
+  scrub: (text: string) => string = (text) => text,
+): Chain => {
   const ask = async (
     method: "GET" | "POST",
     path: string,
@@ -60,10 +66,12 @@ export const koios = (transport: Transport): Chain => {
     });
     if (response.status < 200 || response.status >= 300)
       throw new Refusal(
-        `the chain provider answered ${response.status} to ${path}: ${String(
-          typeof response.body === "string"
-            ? response.body
-            : JSON.stringify(response.body),
+        `the chain provider answered ${response.status} to ${path}: ${scrub(
+          String(
+            typeof response.body === "string"
+              ? response.body
+              : JSON.stringify(response.body),
+          ),
         ).slice(0, 200)}`,
       );
     return response.body;
@@ -130,7 +138,7 @@ export const koios = (transport: Transport): Chain => {
         const detail = body.error.data
           ? ` ${JSON.stringify(body.error.data)}`
           : "";
-        return { ok: false, reason: `${body.error.message}${detail}` };
+        return { ok: false, reason: scrub(`${body.error.message}${detail}`) };
       }
       return {
         ok: true,

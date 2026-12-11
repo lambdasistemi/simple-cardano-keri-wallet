@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { koios } from "./chain/koios.js";
-import { httpGet, httpTransport, withoutToken } from "./chain/transport.js";
+import { httpGet, httpTransport } from "./chain/transport.js";
 import { formatBalance, readBalance } from "./balance.js";
 import {
   commandHelp,
@@ -12,7 +12,7 @@ import {
 } from "./options.js";
 import { readPassphrase } from "./passphrase.js";
 import { Refusal, UsageError } from "./refusal.js";
-import { resolveSettings } from "./settings.js";
+import { removeToken, resolveSettings } from "./settings.js";
 import { openVault } from "./vault.js";
 
 const version = (
@@ -21,6 +21,18 @@ const version = (
   ) as { version: string }
 ).version;
 const commit = process.env.SCKW_COMMIT || "unknown";
+
+/** From here on, whatever the program writes to its output or its error stream has the token taken out of it. */
+const keepTokenOut = (token: string): void => {
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream) as (...args: unknown[]) => boolean;
+    stream.write = ((chunk: unknown, ...rest: unknown[]) =>
+      write(
+        typeof chunk === "string" ? removeToken(chunk, token) : chunk,
+        ...rest,
+      )) as typeof stream.write;
+  }
+};
 
 const run = async (args: string[]): Promise<void> => {
   const parsed = parseArguments(args);
@@ -54,6 +66,7 @@ const run = async (args: string[]): Promise<void> => {
     const settings = resolveSettings(parsed, process.env, process.cwd(), {
       vault: command === "pay",
     });
+    if (settings.koiosToken !== undefined) keepTokenOut(settings.koiosToken);
     const vault =
       command === "pay"
         ? openVault(
@@ -62,10 +75,8 @@ const run = async (args: string[]): Promise<void> => {
           )
         : undefined;
     const chain = koios(
-      withoutToken(
-        httpTransport(settings.koiosUrl, settings.koiosToken),
-        settings.koiosToken,
-      ),
+      httpTransport(settings.koiosUrl, settings.koiosToken),
+      (text) => removeToken(text, settings.koiosToken),
     );
     if (command === "balance") {
       process.stdout.write(

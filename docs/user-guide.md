@@ -122,8 +122,8 @@ address, the network and the vault:
 A paid Koios tier gives a token. Name the file that holds it with the key `koios-token-file` of that file, the variable
 `SINGULAR_KOIOS_TOKEN_FILE` or `--koios-token-file`, and every request to Koios carries it as `Authorization: Bearer`; `ckeri` and
 `singular` read the same key. The file holds the token alone, and white space around it is ignored. A relative path is taken from the
-folder you run from. A file that cannot be read, is empty, or holds more than one header value is refused by name before any request,
-and the token is never printed. Without the setting no token is sent.
+folder you run from. A file that cannot be read, or whose content is not a token (at least 32 characters of letters, digits and `-._~+/`, then
+optional `=` padding, and not hexadecimal digits only), is refused by name before any request, and the token is never printed. Without the setting no token is sent.
 
 Any other key of that file is ignored, so the same file serves Singular and `ckeri`. A key that names a passphrase is refused: the
 passphrase is typed when asked, or read from a descriptor with `--passphrase-fd`, and is never an argument or a file setting.
