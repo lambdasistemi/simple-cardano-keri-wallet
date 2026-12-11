@@ -184,7 +184,13 @@ ckeri: registry fold stopped, the provider could not be read: BackendReadFailure
 nothing was submitted; nothing was spent
 ```
 
-or, from some reads, an uncaught exception whose last line is `user error (the provider could not be read: BackendReadFailure … RateLimited Nothing)`.
+or, from some reads, an uncaught exception, which is printed with a call stack after its two first lines:
+
+```text
+ckeri: Uncaught exception ghc-internal:GHC.Internal.IO.Exception.IOException:
+user error (the provider could not be read: BackendReadFailure "ClientFailure {failureCall = CallAssetInfo, failureAttempts = 5, failureReason = RateLimited Nothing}")
+```
+
 `sckw` says it in its own words:
 
 ```text
@@ -354,6 +360,19 @@ singular submit return-bundle.json --witnesses return-witnesses --receipt return
 | If you see                                          | What to do                                                                          |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `deadline-not-reached: the request's deadline is …` | the booking is not yet returnable: wait for the instant the line names, then repeat |
+
+When the return has landed, the files of the booking that was not folded are still in the folder, and booking again stages a new
+bundle under the same name, which `ckeri` refuses (exit status 10):
+
+```text
+reason: the bundle file register-bundle.json already exists: name a new file, the bundle is created exclusively
+```
+
+Remove them, and go back to step 3:
+
+```sh
+rm -r register-bundle.json register-witnesses
+```
 
 ## 5. Lock funds to your identity, and spend them
 

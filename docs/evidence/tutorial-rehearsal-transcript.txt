@@ -3,7 +3,7 @@ Rehearsal of docs/tutorial.md on Cardano preprod, 2026-12-11, from an empty home
 Programs (as the page installs them): ckeri 0.6.0 and singular 1.1.0 from the demo shell of cardano-keri v0.6.0,
 sckw 0.1.0 (commit 01ed88c) pinned by the page. Registry: the preprod registry named in the page (state token 7d80a4f2...7aa55c85...).
 
-What stood in for what a person does by hand or has on a phone:
+What stood in for what a person does by hand or has on a phone, and what was not run:
   - The Veridian wallet app: Veridian's web build (cardano-foundation/veridian-wallet at ed015b12, webpack dev server on 127.0.0.1:3013),
     driven in a browser with a phone user agent, against a local KERIA and six local witnesses (docker project wallet-tutorial-9; KERIA on
     127.0.0.1:3921-3923). The web build has no camera, so the link that sckw prints was pasted into the app's "Paste contents" field
@@ -12,12 +12,19 @@ What stood in for what a person does by hand or has on a phone:
     and signed with cardano-cli in a container and sent through Koios (transaction ffe60e5189a4006fd1a561d966ca465a0bf1d25abd5a45409ec024e7ee313d93).
   - Typing at hidden prompts: the vault passphrase was sent to the terminal by the driver from a file readable only by its owner.
   - The Koios token: the file ~/.secrets/koios, named by path in singular.json as the page's Koios section says, after the public
-    limit of this host's address was exhausted (see the step "When Koios says too many requests" and its transcript lines).
-  - Nix: already installed on this host; the page's installer step was not run, its setting step was.
+    limit of this host's address was exhausted (the lines of the refusals are in the transcript below).
+  - The Nix installer (the page's step "Get Nix", first part): NOT RUN. Nix was already installed on this host, so nothing stood in for
+    it; the page's setting lines and `nix --version` were run, from the empty home directory.
 
-Steps typed by the driver that are not in the page: `clear` (not available in the demo shell: refused), reading the lines with the
-tool that holds the terminal. The first attempt of the booking was interrupted by the driver and its files were still in the folder: the
-lines that follow show what the page's rows for that case now say.
+Lines of the transcript that are not steps of the page: `clear` (refused: the demo shell has no such command), `echo $?` (the exit
+status, which the page names), `cat` of the receipts folder (a step of the page), and, near the end, a repeated `ckeri checkpoint`
+of the registry's existing identity (the rerun of the page's check after its text was fixed), a `ckeri registry register` that was
+refused because register-bundle.json already existed (the refusal the page now quotes) and a repeated `singular submit` of the
+return, which sent nothing (to see whether an existing receipt file is refused: it is not, so the page does not need the removal of
+register-receipt.json that the first cleanup did).
+
+The first attempt of the booking was interrupted by the driver and its files were still in the folder: the lines that follow show
+what the page's rows for that case now say.
 
 ---- terminal transcript (captured from the rehearsal terminal; nothing typed at a hidden prompt appears) ----
 bash-5.3$ cd; pwd; ls -A | wc -l
@@ -852,5 +859,22 @@ booking-transaction: 17d7dfe4be59f90ba660ae0ef28bb1b0e745d8ee5e4f74de40d56e2dc7c
 booking-output-index: 0
 inception-digest: EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
 links: complete
+
+[paolino@epyc:~/keri-tutorial]$ ckeri registry register --wallet-address "$ADDRESS" --bundle register-bundle.json --kli-export kel.cesr
+registry register client-refusal (0 ms)
+reason: the bundle file register-bundle.json already exists: name a new file, the bundle is created exclusively
+receipt: /code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/receipts/registry-register-20261211T083916.710707564Z.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+10
+
+[paolino@epyc:~/keri-tutorial]$ singular submit return-bundle.json --witnesses return-witnesses --receipt return-receipt.json
+submit success .......................................................... 2.8s
+submit success (2.8 s)
+bundleHash: 1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963
+receipt: return-receipt.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+0
 
 [paolino@epyc:~/keri-tutorial]$
