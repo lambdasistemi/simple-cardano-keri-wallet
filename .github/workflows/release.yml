@@ -31,6 +31,9 @@ jobs:
           private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
           owner: lambdasistemi
           repositories: ${{ github.event.repository.name }}
+          # release-please needs these two and no other permission of the app
+          permission-contents: write
+          permission-pull-requests: write
       - id: release
         uses: googleapis/release-please-action@v4
         with:
