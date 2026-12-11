@@ -60,11 +60,18 @@ Each refusal exits 1 with one line naming the reason, and writes no file at
   | recorded answer | expected file |
   |---|---|
   | `agent-oobi.cesr` (KERIA agent) | `EK6IVe…-kel.cesr` |
-  | `wit-5642.cesr` (witness) | `EK6IVe…-kel.cesr` |
+  | `wit-5642.cesr` (witness) | its own cut, sha256 `3ad2df7b…` (below) |
   | `agent-oobi-sn1.cesr` (after one rotation) | `EK6IVe…-rot1-kel.cesr` |
   | `group/wit-oobi.cesr` (2-of-2 group, witness) | `EBE1qufN…-kel.cesr` |
   | `group/wit-oobi-sn1.cesr` (group after one rotation) | `EBE1qufN…-rot1-kel.cesr` |
 
+- The witness answer `wit-5642.cesr` carries the same inception event and
+  signatures as the KERIA answer, but its `-EAB` group holds the witness's own
+  first-seen time, so its cut differs from `EK6IVe…-kel.cesr` in exactly those
+  6 bytes and nowhere else. A faithful cut keeps them. The test asserts the
+  cut's own hash and that it differs from the KERIA file only inside the
+  first-seen time. `ckeri registry register --bundle` staging that cut with
+  no refusal is part of the live-run evidence.
 - A refusal test for each named refusal.
 - One run against a live KERIA or witness started for this ticket, then
   `ckeri registry register --bundle` staging the output with no refusal.
