@@ -30,6 +30,16 @@ if [ "${1:-}" = --self-test ]; then
   cd "$scratch/work"
   # decide EVENT TAG: the exit status of the decision in this checkout
   decide() { EVENT="$1" TAG="$2" GITHUB_OUTPUT=/dev/null "$script" > /dev/null 2>&1; }
+  # the mode a decision gives: a pre-release tag never gives the mode that updates the sckw formula
+  mode_of() {
+    out="$scratch/output"
+    : > "$out"
+    EVENT="$1" TAG="$2" GITHUB_OUTPUT="$out" "$script" > /dev/null 2>&1 || return 1
+    sed -n "s/^mode=//p" "$out"
+  }
+  expect_mode() {
+    [ "$(mode_of "$1" "$2")" = "$3" ] || { echo "release-mode: $1 $2 is not $3" >&2; exit 1; }
+  }
   refused() {
     if decide "$1" "$2"; then
       echo "release-mode accepted: $3" >&2
@@ -41,6 +51,9 @@ if [ "${1:-}" = --self-test ]; then
   decide workflow_dispatch v0.1.0 || { echo "release-mode refused the release on its own commit" >&2; exit 1; }
   decide workflow_dispatch v0.1.0-rc.1 || { echo "release-mode refused the pre-release on its own commit" >&2; exit 1; }
   decide pull_request "" || { echo "release-mode refused a pull request" >&2; exit 1; }
+  expect_mode workflow_dispatch v0.1.0 release
+  expect_mode workflow_dispatch v0.1.0-rc.1 pre-release
+  expect_mode pull_request "" pull-request
   refused workflow_dispatch v0.1.1 "a tag that does not exist"
   refused workflow_dispatch v0.1.0-rc.2 "a pre-release tag that does not exist"
   # on another commit, whatever its package version
