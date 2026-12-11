@@ -107,6 +107,10 @@ jobs:
           dev-release-title: sckw development build
           tarball-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
           brew-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
+      - name: The checksums verify the tarball
+        env:
+          ARTIFACTS: ${{ steps.bundle.outputs.artifact-path }}
+        run: cd "$ARTIFACTS" && shasum -a 256 --check ./sckw-*-aarch64-darwin.SHA256SUMS
       - name: Attach the tarball and its checksums to the release
         if: github.event_name == 'workflow_dispatch'
         env:
