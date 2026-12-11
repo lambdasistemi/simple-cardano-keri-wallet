@@ -32,18 +32,70 @@ sequenceDiagram
 
 | You need              | Why                                                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Nix with flakes       | the program and the compiled script are one package: `nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw`            |
+| The program           | a Mac with Apple Silicon or a Linux machine on x86_64, and no other software: see [Install](#install)                          |
 | A Singular vault      | its key pays the fee and stands as collateral; the same vault Singular writes, opened with the same passphrase                 |
 | A registered identity | the identifier, the registry's state policy and seed, and the checkpoint validator's script hash, all of which `ckeri` reports |
 | A Koios address       | `https://preprod.koios.rest/api/v1` for preprod                                                                                |
 
 ## Install
 
+`sckw` needs no Nix. Pick what matches your machine.
+
+### macOS on Apple Silicon
+
+```sh
+brew tap lambdasistemi/tap
+brew install sckw
+sckw --version
+```
+
+Homebrew downloads the tarball of the release, checks its sum, and links `sckw` into its `bin` folder. The program carries
+its own Node runtime and the compiled script. `brew upgrade sckw` brings a later release.
+
+### Linux on x86_64
+
+Download one of the three files from the [releases page](https://github.com/lambdasistemi/simple-cardano-keri-wallet/releases/latest);
+`VERSION` is the number of the release, for example `0.2.0`.
+
+| File                                 | For                          | Install                                            |
+| ------------------------------------ | ---------------------------- | -------------------------------------------------- |
+| `sckw-VERSION-x86_64-linux.deb`      | Debian, Ubuntu and their kin | `sudo apt install ./sckw-VERSION-x86_64-linux.deb` |
+| `sckw-VERSION-x86_64-linux.rpm`      | Fedora, RHEL and their kin   | `sudo dnf install ./sckw-VERSION-x86_64-linux.rpm` |
+| `sckw-VERSION-x86_64-linux.AppImage` | any distribution             | `chmod +x` the file and run it                     |
+
+The DEB and the RPM put the program and the libraries it needs under `/nix/store` and link `sckw` into `/bin`; nothing
+else on the machine changes and Nix itself is not installed. The AppImage is one file that mounts itself, which needs FUSE and
+unprivileged user namespaces, as a desktop has them.
+
+### With Nix
+
 ```sh
 nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw -- --version
 ```
 
-The first line it prints names the version and the commit it was built from. The same line opens every `--help`.
+### Check what you downloaded
+
+Each release carries one file of sums per platform, `sckw-VERSION-x86_64-linux.SHA256SUMS` and
+`sckw-VERSION-aarch64-darwin.SHA256SUMS`. Put it beside the file you downloaded and run:
+
+```sh
+sha256sum --check --ignore-missing sckw-VERSION-x86_64-linux.SHA256SUMS   # Linux
+shasum -a 256 --check sckw-VERSION-aarch64-darwin.SHA256SUMS              # the macOS tarball
+```
+
+Each line it prints for a file you have must end in `OK`. A line that says `FAILED` means the file is not the one the release
+published: download it again. Homebrew does this check itself on every install.
+
+### Pre-releases
+
+Before a release, a pre-release tagged `vX.Y.Z-rc.N` carries the same files for trying out. It is marked as a pre-release on the
+releases page and does not count as the latest release. On macOS it installs as a separate formula, which never replaces `sckw`:
+
+```sh
+brew install lambdasistemi/tap/sckw-dev
+```
+
+The first line `sckw --version` prints names the version and the commit the program was built from.
 
 ## Configure
 
