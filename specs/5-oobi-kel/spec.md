@@ -16,7 +16,8 @@ events and writes the file `ckeri registry register --kli-export` and
 ## Requirements
 
 - **kel-from-url**: `sckw kel --oobi <URL> --out <FILE>` fetches the URL with
-  one HTTP GET and writes the file.
+  an HTTP GET, following redirects, and writes the file. The identifier is
+  always the one the given URL names, wherever a redirect leads.
 - **kel-from-wallet-app**: `sckw kel --out <FILE>` without `--oobi` opens the
   CIP-45 link the wallet already uses, takes the OOBI URL from
   `getKeriIdentifier`, and proceeds as **kel-from-url**. A wallet app that
@@ -49,8 +50,8 @@ Each refusal exits 1 with one line naming the reason, and writes no file at
   or repeat, or a later event's prior digest `p` is not the `d` of the event
   before it.
 - **unframeable-stream**: see **whole-stream-accounted**.
-- **fetch-failed**: the URL cannot be fetched or answers with a non-200
-  status.
+- **fetch-failed**: the URL cannot be fetched, or the final answer (after
+  redirects) has a status other than 200.
 
 ## Observable success
 
