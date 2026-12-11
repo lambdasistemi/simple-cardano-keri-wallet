@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # The tutorial page names only commands and flags that the built programs have, no registry deployment command, and the versions it states.
 #
-#   check-tutorial.sh PAGE SCKW CKERI SINGULAR RELEASE SCKW_REV              the check
-#   check-tutorial.sh --self-test PAGE SCKW CKERI SINGULAR RELEASE SCKW_REV  the check, and controls that show it can fail
+#   check-tutorial.sh PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF              the check
+#   check-tutorial.sh --self-test PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF  the check, and controls that show it can fail
 #
 # SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as v0.6.0),
-# SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REV the full commit of the
-# sckw the flake builds for the check.
+# SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REF the reference of the
+# sckw the flake builds for the check: its full commit, or its release tag.
 #
 # Every command of every code block that is not plain text, JSON or a diagram, and every inline code span of the page is read: a line is cut into its simple commands at `&&`,
 # `||`, `;`, `|`, `$(`, `)` and backticks, wrappers such as `env` and `bash -c` are looked through, and each simple command that runs
@@ -14,7 +14,7 @@
 # `ckeri --help` and the registry commands that line names, singular's from `singular --help`), and each flag of it, long or short,
 # must be in that command's own help. Every other long flag anywhere in the page must be a flag of some command of the three programs.
 # A registry deployment command (ckeri's, singular's or open-datum) is refused as any other command the page names that is not allowed. The
-# release the page names must be RELEASE, the sckw it installs must be the commit SCKW_REV, and its three version lines must be the
+# release the page names must be RELEASE, the sckw it installs must be the reference SCKW_REF, and its three version lines must be the
 # lines the built programs print. The check refuses to pass when it read too few statements: it would pass on nothing.
 set -uo pipefail
 
@@ -23,12 +23,12 @@ if [[ ${1:-} == --self-test ]]; then
   selftest=1
   shift
 fi
-page=${1:?usage: check-tutorial.sh [--self-test] PAGE SCKW CKERI SINGULAR RELEASE SCKW_REV SHELL_RELEASE}
+page=${1:?usage: check-tutorial.sh [--self-test] PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF SHELL_RELEASE}
 sckw=${2:?}
 ckeri=${3:?}
 singular=${4:?}
 release=${5:?}
-sckw_rev=${6:?}
+sckw_ref=${6:?}
 shell_release=${7:?}
 [[ $release == "$shell_release" ]] || {
   echo "FAIL: the flake pins the release $release and takes the programs of the tutorial from $shell_release" >&2
@@ -260,10 +260,10 @@ while IFS= read -r named; do
 done <<<"$named_releases"
 
 # the sckw the page installs is the exact commit the flake built for this check, and no installation follows a branch
-named_revs=$(grep -oE 'simple-cardano-keri-wallet/[0-9a-f]{7,40}#' "$page" | sort -u)
-[[ -n $named_revs ]] || fail "the page installs no sckw at a commit"
+named_revs=$(grep -oE 'simple-cardano-keri-wallet/[^#`[:space:]]+#' "$page" | sort -u)
+[[ -n $named_revs ]] || fail "the page installs no sckw at a commit or a release"
 while IFS= read -r named; do
-  [[ -z $named || $named == "simple-cardano-keri-wallet/$sckw_rev#" ]] || fail "the page installs sckw at ${named#simple-cardano-keri-wallet/}, and the check built $sckw_rev"
+  [[ -z $named || $named == "simple-cardano-keri-wallet/$sckw_ref#" ]] || fail "the page installs sckw at ${named#simple-cardano-keri-wallet/}, and the check built $sckw_ref"
 done <<<"$named_revs"
 if grep -qE 'simple-cardano-keri-wallet#' "$page"; then
   fail "the page installs sckw from the default branch, which is not the commit it states"
@@ -280,7 +280,13 @@ have_sckw=$(version_line 'sckw [0-9]')
 [[ -n $have_ckeri && $have_ckeri == "$want_ckeri" ]] || fail "the page states '${have_ckeri:-nothing}' for ckeri, and the built program prints '$want_ckeri'"
 [[ -n $have_singular && $have_singular == "$want_singular" ]] || fail "the page states '${have_singular:-nothing}' for singular, and the built program prints '$want_singular'"
 [[ -n $have_sckw && $have_sckw == "$want_sckw" ]] || fail "the page states '${have_sckw:-nothing}' for sckw, and the built program prints '$want_sckw'"
-[[ $want_sckw == *"(commit ${sckw_rev:0:7})" ]] || fail "the sckw built for the check prints '$want_sckw', which is not the commit $sckw_rev"
+if [[ $sckw_ref =~ ^[0-9a-f]{40}$ ]]; then
+  [[ $want_sckw == *"(commit ${sckw_ref:0:7})" ]] || fail "the sckw built for the check prints '$want_sckw', which is not the commit $sckw_ref"
+elif [[ $sckw_ref =~ ^v[0-9] ]]; then
+  [[ $want_sckw == "sckw ${sckw_ref#v} "* ]] || fail "the sckw built for the check prints '$want_sckw', which is not the release $sckw_ref"
+else
+  fail "the reference $sckw_ref of the sckw is neither a full commit nor a release tag"
+fi
 
 distinct=${#seen_commands[@]}
 echo "statements read: $checked; distinct commands: $distinct (${!seen_commands[*]})"
@@ -311,7 +317,7 @@ if [[ $selftest -eq 1 ]]; then
       echo "FAIL: the control '$name' did not change the page" >&2
       exit 1
     fi
-    if bash "$0" "$copy" "$sckw" "$ckeri" "$singular" "$release" "$sckw_rev" "$shell_release" >"$work/control.out" 2>&1; then
+    if bash "$0" "$copy" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" "$shell_release" >"$work/control.out" 2>&1; then
       echo "FAIL: the control '$name' passed: the check cannot fail" >&2
       exit 1
     fi
@@ -347,9 +353,9 @@ if [[ $selftest -eq 1 ]]; then
   control stale-sckw-commit '' "the page states 'sckw 0.1.0 (commit 0000000)'" 's/^(sckw 0\.1\.0 \(commit )[0-9a-f]+\)/\10000000)/'
   control other-release '' "the page names the release v0.5.0" 's#(cardano-keri/)v[0-9.]+#\1v0.5.0#'
   control release-with-a-suffix '' "the page names the release v0.6.0-rc.1" 's#(cardano-keri/v[0-9.]+)\?dir#\1-rc.1?dir#'
-  control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[0-9a-f]{40}\#sckw#simple-cardano-keri-wallet\#sckw#'
-  control sckw-at-another-commit '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#simple-cardano-keri-wallet/[0-9a-f]{40}\##simple-cardano-keri-wallet/0000000000000000000000000000000000000000\##'
-  if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_rev" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
+  control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#sckw#simple-cardano-keri-wallet\#sckw#'
+  control sckw-at-another-reference '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#(simple-cardano-keri-wallet/)[^\#]+\##\10000000000000000000000000000000000000000\##'
+  if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
     echo "FAIL: the control 'programs-from-another-release' was not refused for its reason" >&2
     exit 1
   fi

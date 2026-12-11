@@ -219,6 +219,8 @@ let
   releaseTag = lock.nodes.cardano-keri.original.ref;
   releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
   sckwReleased = sckw-released.packages.${pkgs.stdenv.hostPlatform.system}.sckw;
+  # the reference the page installs sckw from, as flake.lock records the input: a release tag, or a full commit
+  sckwRef = lock.nodes.sckw-released.original.ref or lock.nodes.sckw-released.original.rev;
 
   # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
   # The blueprint is built from this package's layouts, so it cannot be inside it.
@@ -411,7 +413,7 @@ let
         }
         bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
           ${lib.getExe sckwReleased} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular \
-          ${releaseTag} ${sckw-released.rev} ${releaseShellTag}
+          ${releaseTag} ${sckwRef} ${releaseShellTag}
       '';
     };
 
