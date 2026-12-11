@@ -11,6 +11,8 @@ export type Resolved = {
   koiosUrl: string;
   networkMagic: number;
   wallet: WalletContext;
+  /** The Koios token, when the setting is given: its file's content without surrounding white space, which has the shape of a token. */
+  koiosToken?: string;
   /** The vault file, when the command needs one. */
   vault?: string;
 };
@@ -34,6 +36,41 @@ const readJsonObject = (
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     throw new Refusal(`${what} ${file} is not one JSON object`);
   return parsed as Record<string, unknown>;
+};
+
+/** What stands in place of the token in text sckw writes. */
+const removed = "[token removed]";
+
+/** The text with the token, if there is one, taken out of it. */
+export const removeToken = (text: string, token: string | undefined): string =>
+  token === undefined ? text : text.replaceAll(token, removed);
+
+/**
+ * The token of a file: read, trimmed and checked to have the shape Singular accepts, at least 32 characters of letters,
+ * digits and `-._~+/`, then optional `=` padding, and one character that is not a hexadecimal digit. A refusal names the
+ * file and the reason and never quotes the content.
+ */
+const readToken = (file: string): string => {
+  const what = `the Koios token file ${file}`;
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    throw new Refusal(`${what} cannot be read`);
+  }
+  const token = text.trim();
+  if (token === "") throw new Refusal(`${what} is empty`);
+  if (token.length < 32)
+    throw new Refusal(`${what} holds a token shorter than 32 characters`);
+  if (!/^[A-Za-z0-9\-._~+/]+=*$/.test(token))
+    throw new Refusal(
+      `${what} holds a token with a character other than letters, digits and -._~+/ (and = padding at its end)`,
+    );
+  if (/^[0-9a-fA-F]+$/.test(token))
+    throw new Refusal(
+      `${what} holds a token of hexadecimal digits only: it needs a character that is not one`,
+    );
+  return token;
 };
 
 const hex28 = /^[0-9a-f]{56}$/;
@@ -169,6 +206,10 @@ export const resolveSettings = (
     throw new Refusal(`the network magic ${magicText} is not a whole number`);
   const network: 0 | 1 = networkMagic === 764824073 ? 1 : 0;
 
+  const tokenFile = fromAnywhere("--koios-token-file");
+  const koiosToken =
+    tokenFile !== undefined ? readToken(resolve(cwd, tokenFile)) : undefined;
+
   const walletPath = flag("--wallet") ?? env.SCKW_WALLET;
   const defaultWallet = resolve(cwd, "sckw.json");
   const walletFilePath =
@@ -208,6 +249,7 @@ export const resolveSettings = (
   return {
     koiosUrl,
     networkMagic,
+    ...(koiosToken !== undefined ? { koiosToken } : {}),
     wallet: {
       parameters,
       ...(stake ? { stake } : {}),

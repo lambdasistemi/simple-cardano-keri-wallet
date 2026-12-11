@@ -83,6 +83,15 @@ export const settings: Setting[] = [
     commands: ["balance", "pay"],
   },
   {
+    flag: "--koios-token-file",
+    metavar: "FILE",
+    variable: "SINGULAR_KOIOS_TOKEN_FILE",
+    key: "koios-token-file",
+    description:
+      "the file that holds the Koios API token, sent as a bearer token with every request; without it no token is sent",
+    commands: ["balance", "pay"],
+  },
+  {
     flag: "--network-magic",
     metavar: "N",
     variable: "SINGULAR_NETWORK_MAGIC",
