@@ -8,7 +8,7 @@
 # SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REV the full commit of the
 # sckw the flake builds for the check.
 #
-# Every command of every `sh` block and every inline code span of the page is read: a line is cut into its simple commands at `&&`,
+# Every command of every code block that is not plain text, JSON or a diagram, and every inline code span of the page is read: a line is cut into its simple commands at `&&`,
 # `||`, `;`, `|`, `$(`, `)` and backticks, wrappers such as `env` and `bash -c` are looked through, and each simple command that runs
 # `sckw`, `ckeri` or `singular` is judged. Its command words must be commands of the program (sckw's from `sckw --help`, ckeri's from
 # `ckeri --help` and the registry commands that line names, singular's from `singular --help`), and each flag of it, long or short,
@@ -85,7 +85,7 @@ statements() {
       else { fence = 0; heredoc = ""; buf = "" }
       next
     }
-    fence && lang == "sh" {
+    fence && lang != "text" && lang != "json" && lang != "mermaid" {
       if (heredoc != "") { if ($0 == heredoc) heredoc = ""; next }
       line = $0
       if (line ~ /^[ \t]*#/) next
@@ -108,10 +108,23 @@ statements() {
     }' "$page"
 }
 
-# the simple commands of a statement, one per line: cut at the shell operators, the start and end of a command substitution and a
-# backtick, and at the quote that opens the text a `-c` hands to a shell
-simple_commands() {
-  sed -E "s/(&&|\|\||;|\||\\$\(|\)|\`)/\n/g; s/ (-c|eval) +[\"']/\n/g" <<<"$1"
+# every command word of a statement: each place where `sckw`, `ckeri` or `singular` stands as a word, wherever it is on the line, with the words
+# that follow it up to the next shell operator, one segment per line. No shell syntax is recognised beyond that: an `if` condition, a
+# `bash -c` string, a substitution and a plain line all have their program words found the same way.
+command_segments() {
+  local spaced
+  spaced=$(sed -E 's/(&&|\|\||;|\||\(|\)|`)/ \1 /g' <<<"$1")
+  awk '{
+    n = split($0, t, " ")
+    for (i = 1; i <= n; i++) {
+      w = t[i]; gsub(/^["\x27]+|["\x27]+$/, "", w)
+      if (w == "sckw" || w == "ckeri" || w == "singular") {
+        seg = t[i]
+        for (j = i + 1; j <= n; j++) { if (t[j] ~ /^(&&|\|\||;|\||\(|\)|`|&)$/) break; seg = seg " " t[j] }
+        print seg
+      }
+    }
+  }' <<<"$spaced"
 }
 
 failures=0
@@ -122,7 +135,7 @@ fail() {
   failures=$((failures + 1))
 }
 
-judge() { # judge LINENO SIMPLE-COMMAND WHOLE-STATEMENT
+judge() { # judge LINENO SEGMENT WHOLE-STATEMENT
   local lineno=$1 simple=$2 statement=$3 raw tokens=() t skip=0 bin words=() path=() found n candidate allow flag
   read -ra raw <<<"$simple"
   for t in "${raw[@]}"; do
@@ -136,14 +149,7 @@ judge() { # judge LINENO SIMPLE-COMMAND WHOLE-STATEMENT
       [0-9]'>&'* | [0-9]'<'?* | [0-9]'>'?* | '>&'* | '>>'?* | '>'?* | '<<'*) ;;
       '<'[A-Za-z_-]*'>') tokens+=("$t") ;;
       '<'?*) ;;
-      *) tokens+=("$t") ;;
-    esac
-  done
-  # look through what comes before the program: assignments, wrappers and the words that open a command
-  while [[ ${#tokens[@]} -gt 0 ]]; do
-    case ${tokens[0]} in
-      [A-Za-z_]*=* | env | time | exec | command | sudo | nohup | then | do | else | '!' | '{' | export) tokens=("${tokens[@]:1}") ;;
-      *) break ;;
+      *) t=${t#[\"\x27]}; tokens+=("${t%[\"\x27]}") ;;
     esac
   done
   [[ ${#tokens[@]} -gt 0 ]] || return 0
@@ -212,7 +218,7 @@ judge() { # judge LINENO SIMPLE-COMMAND WHOLE-STATEMENT
 while IFS=$'\t' read -r lineno statement; do
   while IFS= read -r simple; do
     judge "$lineno" "$simple" "$statement"
-  done < <(simple_commands "$statement")
+  done < <(command_segments "$statement")
 done < <(statements)
 
 # a long flag anywhere in the page must belong to some command of the three programs (a `nix` command line is another program's and is not judged)
@@ -239,13 +245,13 @@ done < <(sed -E '/(^|[^A-Za-z])nix /d; s/`nix [^`]*`//g' "$page" | long_flags_in
 # no registry deployment command: ckeri's `registry deploy`, singular's `registry create`, and open-datum, wherever the page writes them
 while IFS= read -r hit; do
   fail "the page writes a registry deployment command: $hit"
-done < <(grep -n -i -E 'registry[ `]+(deploy|create)|open-datum' "$page")
+done < <(tr '\n' ' ' <"$page" | sed -E 's/\\ +/ /g; s/[[:space:]]+/ /g' | grep -o -i -E 'registry[ `]+(deploy|create)|open-datum')
 
 # the release the page names is the one the flake pins, and every mention of it names that one
-named_releases=$(grep -oE 'cardano-keri/v[0-9][0-9.]*' "$page" | sort -u)
+named_releases=$(grep -oE "github:lambdasistemi/cardano-keri/[^?#'\" ]+" "$page" | sort -u)
 [[ -n $named_releases ]] || fail "the page names no cardano-keri release, and the flake pins $release"
 while IFS= read -r named; do
-  [[ -z $named || $named == "cardano-keri/$release" ]] || fail "the page names the release ${named#cardano-keri/}, and the flake pins $release"
+  [[ -z $named || $named == "github:lambdasistemi/cardano-keri/$release" ]] || fail "the page names the release ${named#github:lambdasistemi/cardano-keri/}, and the flake pins $release"
 done <<<"$named_releases"
 
 # the sckw the page installs is the exact commit the flake built for this check, and no installation follows a branch
@@ -293,7 +299,7 @@ if [[ $selftest -eq 1 ]]; then
     if [[ -n $edit ]]; then
       sed -i -E "$edit" "$copy"
     else
-      printf '\n```sh\n%s\n```\n' "$line" >>"$copy"
+      printf '\n```%s\n%s\n```\n' "${fence_lang:-sh}" "$line" >>"$copy"
     fi
     # a control whose edit did not apply would report "refused" or "accepted" about nothing
     if cmp -s "$page" "$copy"; then
@@ -322,6 +328,10 @@ if [[ $selftest -eq 1 ]]; then
   control invented-flag-after-or 'sckw balance || sckw balance --frobnicate' --frobnicate
   control invented-command-in-shell-string "bash -c 'sckw frobnicate'" frobnicate
   control invented-command-behind-wrapper 'env HOME=/tmp sckw frobnicate' frobnicate
+  fence_lang=bash control invented-command-in-a-bash-block 'sckw frobnicate' frobnicate
+  control invented-command-in-if-condition 'if sckw frobnicate; then true; fi' frobnicate
+  control invented-flag-in-if-condition 'if sckw balance --frobnicate; then true; fi' --frobnicate
+  control deployment-command-after-continuation $'ckeri registry \\\n  deploy --vault alice.vault' 'registry deployment command'
   control deployment-command 'ckeri registry deploy --vault alice.vault' 'registry deployment command'
   control singular-registry-creation 'singular registry create --vault alice.vault' 'registry deployment command'
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
@@ -329,6 +339,7 @@ if [[ $selftest -eq 1 ]]; then
   control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.6\.0.*$/ckeri 0.0.1/'
   control stale-sckw-commit '' "the page states 'sckw 0.1.0 (commit 0000000)'" 's/^(sckw 0\.1\.0 \(commit )[0-9a-f]+\)/\10000000)/'
   control other-release '' "the page names the release v0.5.0" 's#(cardano-keri/)v[0-9.]+#\1v0.5.0#'
+  control release-with-a-suffix '' "the page names the release v0.6.0-rc.1" 's#(cardano-keri/v[0-9.]+)\?dir#\1-rc.1?dir#'
   control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[0-9a-f]{40}\#sckw#simple-cardano-keri-wallet\#sckw#'
   control sckw-at-another-commit '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#simple-cardano-keri-wallet/[0-9a-f]{40}\##simple-cardano-keri-wallet/0000000000000000000000000000000000000000\##'
   if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_rev" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
