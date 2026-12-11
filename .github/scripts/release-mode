@@ -8,6 +8,49 @@
 # The environment holds EVENT (the event name of the run) and TAG (the tag a dispatched run publishes).
 set -euo pipefail
 
+if [ "${1:-}" = --self-test ]; then
+  script="$(cd "$(dirname "$0")" && pwd)/release-mode"
+  scratch="$(mktemp -d)"
+  trap 'rm -rf "$scratch"' EXIT
+  export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
+  git init --quiet "$scratch/origin"
+  (
+    cd "$scratch/origin"
+    mkdir offchain
+    printf '{\n  "version": "0.1.0",\n  "name": "x"\n}\n' > offchain/package.json
+    git add offchain
+    git commit --quiet -m tagged
+    git tag v0.1.0
+    git tag v0.1.0-rc.1
+    echo more > more
+    git add more
+    git commit --quiet -m later
+  )
+  git clone --quiet "$scratch/origin" "$scratch/work"
+  cd "$scratch/work"
+  # decide EVENT TAG: the exit status of the decision in this checkout
+  decide() { EVENT="$1" TAG="$2" GITHUB_OUTPUT=/dev/null "$script" > /dev/null 2>&1; }
+  refused() {
+    if decide "$1" "$2"; then
+      echo "release-mode accepted: $3" >&2
+      exit 1
+    fi
+  }
+  # on the commit the tag points to
+  git checkout --quiet --detach v0.1.0
+  decide workflow_dispatch v0.1.0 || { echo "release-mode refused the release on its own commit" >&2; exit 1; }
+  decide workflow_dispatch v0.1.0-rc.1 || { echo "release-mode refused the pre-release on its own commit" >&2; exit 1; }
+  decide pull_request "" || { echo "release-mode refused a pull request" >&2; exit 1; }
+  refused workflow_dispatch v0.1.1 "a tag that does not exist"
+  refused workflow_dispatch v0.1.0-rc.2 "a pre-release tag that does not exist"
+  # on another commit, whatever its package version
+  git checkout --quiet --detach origin/HEAD
+  refused workflow_dispatch v0.1.0 "a release started on a commit that is not the tag's"
+  refused workflow_dispatch v0.1.0-rc.1 "a pre-release started on a commit that is not the tag's"
+  echo "release-mode: a publication of another commit than the tag's is refused"
+  exit 0
+fi
+
 event="${EVENT:?the event name is needed}"
 tag="${TAG:-}"
 
@@ -32,6 +75,19 @@ case "$event" in
   *)
     echo "a release workflow does not run on the event '$event'" >&2
     exit 1
+    ;;
+esac
+
+case "$mode" in
+  release | pre-release)
+    # What is published is what the tag points to, whichever ref the run was started on.
+    git fetch --quiet --no-tags origin "refs/tags/$tag:refs/tags/$tag" \
+      || { echo "the tag $tag is not in the repository" >&2; exit 1; }
+    tagged="$(git rev-parse "refs/tags/$tag^{commit}")"
+    if [ "$(git rev-parse HEAD)" != "$tagged" ]; then
+      echo "the checkout $(git rev-parse HEAD) is not the commit $tagged of the tag $tag" >&2
+      exit 1
+    fi
     ;;
 esac
 

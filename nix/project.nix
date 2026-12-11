@@ -2,7 +2,6 @@
   pkgs,
   self,
   cardano-keri,
-  dev-assets,
 }:
 let
   inherit (pkgs) lib;
@@ -524,7 +523,6 @@ let
         import ./linux-artifact-smoke.nix {
           inherit
             pkgs
-            dev-assets
             version
             commit
             ;

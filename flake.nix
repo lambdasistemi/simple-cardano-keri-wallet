@@ -41,7 +41,7 @@
         system:
         import ./nix/project.nix {
           pkgs = pkgsOf system;
-          inherit self cardano-keri dev-assets;
+          inherit self cardano-keri;
         };
 
       # The checks, apps and documentation of the wallet exist for x86_64-linux only.

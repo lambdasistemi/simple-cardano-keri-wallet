@@ -44,6 +44,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref }}
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: |
@@ -54,6 +55,10 @@ jobs:
         with:
           name: paolino
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: The checks refuse what they must
+        run: |
+          .github/scripts/release-mode --self-test
+          .github/scripts/check-program --self-test
       - name: Decide the mode
         id: mode
         env:
@@ -100,13 +105,8 @@ jobs:
           tap-token: ${{ steps.tap-token.outputs.token }}
           release-title: sckw ${{ steps.mode.outputs.tag }}
           dev-release-title: sckw development build
-          tarball-smoke-script: |
-            test "$(sckw --version)" = "${{ steps.mode.outputs.banner }}"
-            sckw --help | grep -F -- "${{ steps.mode.outputs.banner }}" > /dev/null
-            sckw balance --help | grep -F -- --koios-url > /dev/null
-            sckw pay --help | grep -F -- --passphrase-fd > /dev/null
-          brew-smoke-script: |
-            test "$(sckw --version)" = "${{ steps.mode.outputs.banner }}"
+          tarball-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
+          brew-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
       - name: Attach the tarball and its checksums to the release
         if: github.event_name == 'workflow_dispatch'
         env:

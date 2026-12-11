@@ -38,10 +38,16 @@ jobs:
       banner: ${{ steps.mode.outputs.banner }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: cachix/cachix-action@v17
         with:
           name: paolino
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: The checks refuse what they must
+        run: |
+          .github/scripts/release-mode --self-test
+          .github/scripts/check-program --self-test
       - name: Decide the mode
         id: mode
         env:
@@ -81,6 +87,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
       - name: The runner has no Nix
         run: "! command -v nix && ! test -e /nix"
       - uses: actions/download-artifact@v8
@@ -89,34 +96,12 @@ jobs:
           path: artifacts
       - name: The checksums verify the downloaded bytes
         run: cd artifacts && sha256sum --check --strict *.SHA256SUMS
-      - uses: paolino/dev-assets/linux-install-test@03598aca12f569acb7c21556806b16887272634b
-        with:
-          artifacts-dir: artifacts
-          artifact-version: ${{ needs.build.outputs.artifact_version }}
-          executable-name: sckw
-          smoke-args: --version
-          usage-grep: ${{ needs.build.outputs.banner }}
-      - uses: paolino/dev-assets/linux-install-test@03598aca12f569acb7c21556806b16887272634b
-        with:
-          artifacts-dir: artifacts
-          artifact-version: ${{ needs.build.outputs.artifact_version }}
-          executable-name: sckw
-          smoke-args: --help
-          usage-grep: ${{ needs.build.outputs.banner }}
-      - uses: paolino/dev-assets/linux-install-test@03598aca12f569acb7c21556806b16887272634b
-        with:
-          artifacts-dir: artifacts
-          artifact-version: ${{ needs.build.outputs.artifact_version }}
-          executable-name: sckw
-          smoke-args: balance --help
-          usage-grep: "--koios-url"
-      - uses: paolino/dev-assets/linux-install-test@03598aca12f569acb7c21556806b16887272634b
-        with:
-          artifacts-dir: artifacts
-          artifact-version: ${{ needs.build.outputs.artifact_version }}
-          executable-name: sckw
-          smoke-args: pay --help
-          usage-grep: "--passphrase-fd"
+      - name: Install and run each artifact
+        env:
+          ARTIFACTS: artifacts
+          VERSION: ${{ needs.build.outputs.artifact_version }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: .github/scripts/linux-install-test
 
   publish:
     name: Publish

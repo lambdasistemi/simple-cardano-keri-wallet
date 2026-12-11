@@ -34,10 +34,7 @@ fi
 brew install "$tap/$formula"
 brew test "$tap/$formula"
 
-[ "$(sckw --version)" = "$banner" ]
-sckw --help | grep -F -- "$banner" > /dev/null
-sckw balance --help | grep -F -- --koios-url > /dev/null
-sckw pay --help | grep -F -- --passphrase-fd > /dev/null
+"$(dirname "$0")/check-program" sckw "$banner"
 
 # What the program loads is the system's or its own folder's.
 folder="$(brew --prefix "$formula")"

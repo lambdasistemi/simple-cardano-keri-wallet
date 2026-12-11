@@ -104,7 +104,7 @@ let
       executableNames = [ "sckw" ];
       bundleTarball = bundle;
       smokeCommands = [
-        ''test "$(sckw --version)" = "sckw ${version} (commit ${commit})"''
+        ''output="$(sckw --version)"; test "$output" = "sckw ${version} (commit ${commit})"''
         "sckw --help >/dev/null"
         "sckw balance --help >/dev/null"
         "sckw pay --help >/dev/null"
