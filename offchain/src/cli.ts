@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { koios } from "./chain/koios.js";
-import { httpTransport } from "./chain/transport.js";
+import { httpGet, httpTransport } from "./chain/transport.js";
 import { formatBalance, readBalance } from "./balance.js";
 import {
   commandHelp,
@@ -41,6 +41,16 @@ const run = async (args: string[]): Promise<void> => {
   }
   const command: Command = parsed.command;
   try {
+    if (command === "kel") {
+      const { runKel } = await import("./kel-command.js");
+      await runKel({
+        fetch: (url) => httpGet(url),
+        oobi: parsed.values.get("--oobi"),
+        out: parsed.values.get("--out")!,
+        timeoutSeconds: Number(parsed.values.get("--timeout") ?? "600"),
+      });
+      return;
+    }
     const settings = resolveSettings(parsed, process.env, process.cwd(), {
       vault: command === "pay",
     });
@@ -92,4 +102,5 @@ try {
 }
 
 // A payment leaves sockets of the wallet link and the provider behind; its work is done.
-if (process.argv[2] === "pay") process.exit(process.exitCode ?? 0);
+if (process.argv[2] === "pay" || process.argv[2] === "kel")
+  process.exit(process.exitCode ?? 0);

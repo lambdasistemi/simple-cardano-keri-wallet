@@ -87,3 +87,16 @@ export const replayTransport = (
     return answer;
   };
 };
+
+/** The body of one GET of a URL, as bytes: an answer of any status but 200 is a failure. */
+export const httpGet = async (
+  url: string,
+  timeoutMilliseconds = 30_000,
+): Promise<Uint8Array> => {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(timeoutMilliseconds),
+  });
+  if (response.status !== 200)
+    throw new Error(`the answer is status ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+};
