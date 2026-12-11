@@ -95,7 +95,7 @@ jobs:
           name: linux-artifacts
           path: artifacts
       - name: The checksums verify the downloaded bytes
-        run: cd artifacts && sha256sum --check --strict *.SHA256SUMS
+        run: cd artifacts && sha256sum --check --strict ./*.SHA256SUMS
       - name: Install and run each artifact
         env:
           ARTIFACTS: artifacts

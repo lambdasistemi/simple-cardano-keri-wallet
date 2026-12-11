@@ -7,7 +7,6 @@
 set -euo pipefail
 
 if [ "${1:-}" = --self-test ]; then
-  here="$(cd "$(dirname "$0")" && pwd)"
   scratch="$(mktemp -d)"
   trap 'rm -rf "$scratch"' EXIT
   banner="sckw 1.2.3 (commit abcdef0)"
@@ -25,9 +24,9 @@ PROGRAM
   # The same program, which is silent about the version.
   sed 's/--version | //' "$scratch/good" > "$scratch/silent"
   chmod +x "$scratch/good" "$scratch/fails" "$scratch/silent"
-  "$here/check-program" "$scratch/good" "$banner" > /dev/null
+  bash "$0" "$scratch/good" "$banner" > /dev/null
   for broken in fails silent; do
-    if "$here/check-program" "$scratch/$broken" "$banner" > /dev/null 2>&1; then
+    if bash "$0" "$scratch/$broken" "$banner" > /dev/null 2>&1; then
       echo "check-program accepted a program that $broken" >&2
       exit 1
     fi
