@@ -22,7 +22,12 @@ const quoted = (command: string): string => {
   return guide.slice(open + 8, close + 1);
 };
 
-for (const args of [["--help"], ["balance", "--help"], ["pay", "--help"]]) {
+for (const args of [
+  ["--help"],
+  ["balance", "--help"],
+  ["pay", "--help"],
+  ["kel", "--help"],
+]) {
   test(`the guide quotes \`sckw ${args.join(" ")}\` as the program prints it`, async () => {
     const run = await sckw(args, { cwd: folder() });
     assert.equal(run.status, 0);

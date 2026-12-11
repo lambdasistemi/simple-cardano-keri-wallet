@@ -379,6 +379,7 @@ let
         [ "$(sckw --help | head -n 1)" = "sckw ${version} (commit ${commit})" ]
         sckw balance --help | grep -q -- '--koios-url'
         sckw pay --help | grep -q -- '--passphrase-fd'
+        sckw kel --help | grep -q -- '--oobi'
         echo "sckw ${version} (commit ${commit}): the overview and the help of each command answer"
       '';
     };
