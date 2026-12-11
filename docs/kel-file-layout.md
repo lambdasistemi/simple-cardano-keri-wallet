@@ -55,7 +55,9 @@ The length of a body comes from its version string and the length of a group fro
 
 ## Recorded examples
 
-Five answers recorded on preprod, and the files `ckeri` accepted from them, are in `fixtures/oobi/` of the repository with their hashes.
+Five answers recorded in a run on preprod, and the files cut from them, are in `fixtures/oobi/` of the repository with their hashes. `ckeri`
+accepted four of the files on preprod. The fifth is the cut of a witness's answer: it holds the same event and signatures as the file cut from
+the KERIA answer and differs from it only in the first-seen time, which each producer stamps itself.
 For the identifier `EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y`, the KERIA answer is 3731 bytes in six messages; the file is its first
 message: a body of 580 bytes and one group of 692 bytes, 1272 bytes in all. After one rotation the answer is 4773 bytes in seven
 messages and the file holds two events, 2314 bytes.
