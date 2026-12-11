@@ -1,4 +1,4 @@
-const alphabet =
+export const alphabet =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 const decodeBase64Url = (text: string): Uint8Array => {
