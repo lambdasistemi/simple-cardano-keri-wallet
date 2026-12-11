@@ -1,4 +1,4 @@
-import { renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import {
   announceLink,
   openCip45Link,
@@ -7,7 +7,7 @@ import {
 } from "./approval.js";
 import { frameStream } from "./layouts/cesr-stream.js";
 import { identifierOfOobi, selectKel } from "./layouts/key-event-log.js";
-import { KelRefusal, Refusal } from "./refusal.js";
+import { KelRefusal, oneLine, Refusal } from "./refusal.js";
 
 export type KelCommand = {
   /** One GET of the URL: its body, or a failure; any status but 200 is a failure. */
@@ -68,10 +68,13 @@ const fetchAnswer = async (
   try {
     return await command.fetch(url);
   } catch (error) {
-    const cause = (error as { cause?: unknown }).cause;
+    const cause =
+      typeof error === "object" && error !== null
+        ? (error as { cause?: unknown }).cause
+        : undefined;
     const why = [error, cause]
-      .filter((e): e is Error => e instanceof Error)
-      .map((e) => e.message.split("\n")[0])
+      .filter((e) => e !== undefined && e !== null)
+      .map((e) => (e instanceof Error ? e.message : String(e)))
       .join(": ");
     throw new KelRefusal("fetch-failed", `${url}: ${why}`);
   }
@@ -84,17 +87,25 @@ const writeWhole = (
   bytes: Uint8Array,
 ): void => {
   const staging = `${file}.${process.pid}.partial`;
+  // a name that is taken is somebody's file: this run did not make it, so it does not write there and does not remove it
+  if (lstatSync(staging, { throwIfNoEntry: false }) !== undefined)
+    throw new Refusal(
+      oneLine(`cannot write ${file}: ${staging} is already there`),
+    );
   try {
     write(staging, bytes);
     renameSync(staging, file);
   } catch (error) {
+    // the file at `staging` was not there before this run wrote it
     try {
       unlinkSync(staging);
     } catch {
       /* nothing was staged */
     }
     throw new Refusal(
-      `cannot write ${file}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
+      oneLine(
+        `cannot write ${file}: ${error instanceof Error ? error.message : String(error)}`,
+      ),
     );
   }
 };

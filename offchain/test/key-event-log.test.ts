@@ -4,11 +4,13 @@ import { frameStream } from "../src/layouts/cesr-stream.js";
 import { identifierOfOobi, selectKel } from "../src/layouts/key-event-log.js";
 import { KelRefusal, type KelReason } from "../src/refusal.js";
 import {
+  breaksALine,
   concat,
   event,
   filler,
   group,
   identifiers,
+  lineBreakers,
   message,
   recorded,
   same,
@@ -273,4 +275,54 @@ test("a URL that names no identifier after /oobi/ is refused no-oobi-url", () =>
     "",
   ])
     refused("no-oobi-url", () => identifierOfOobi(url));
+});
+
+test("whatever a refusal quotes from the answer, it stays one line: a sequence number or identifier holding a line break", () => {
+  for (const breaker of lineBreakers) {
+    const odd = message(
+      { t: "icp", i: A, s: `0${breaker}forged: line`, d: "D0" },
+      group(filler(1)),
+    );
+    assert.throws(
+      () => select(stream(odd), A),
+      (error: unknown) =>
+        error instanceof KelRefusal &&
+        error.reason === "out-of-sequence" &&
+        !breaksALine.test(error.message) &&
+        error.message.includes("forged: line"),
+      JSON.stringify(breaker),
+    );
+    const named = `E${breaker}X`;
+    assert.throws(
+      () => select(stream(message(event("icp", A, 0, "D0"))), named),
+      (error: unknown) =>
+        error instanceof KelRefusal &&
+        error.reason === "no-inception" &&
+        !breaksALine.test(error.message),
+      JSON.stringify(breaker),
+    );
+    assert.throws(
+      () =>
+        select(stream(message({ t: "dip", i: named, s: "0", d: "D" })), named),
+      (error: unknown) =>
+        error instanceof KelRefusal &&
+        error.reason === "delegated" &&
+        !breaksALine.test(error.message),
+      JSON.stringify(breaker),
+    );
+  }
+});
+
+test("a refusal made of any text is one line, and the text is still there to read", () => {
+  for (const breaker of lineBreakers) {
+    const error = new KelRefusal("fetch-failed", `before${breaker}after`);
+    assert.ok(!breaksALine.test(error.message), JSON.stringify(breaker));
+    assert.ok(error.message.startsWith("fetch-failed: before"));
+    assert.ok(error.message.endsWith("after"));
+  }
+  // a plain message is not changed
+  assert.equal(
+    new KelRefusal("no-inception", "nothing odd").message,
+    "no-inception: nothing odd",
+  );
 });

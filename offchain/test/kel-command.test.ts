@@ -7,9 +7,11 @@ import type { Link, WalletApi } from "../src/approval.js";
 import { runKel } from "../src/kel-command.js";
 import { KelRefusal, Refusal, type KelReason } from "../src/refusal.js";
 import {
+  breaksALine,
   cases,
   concat,
   identifiers,
+  lineBreakers,
   recorded,
   same,
   text,
@@ -345,4 +347,121 @@ test("a writer that works gives the whole file at --out, and no other file stays
     ),
   );
   assert.deepEqual(readdirSync(dir), ["kel.cesr"]);
+});
+
+test("a wallet app whose identifier holds a line break is refused identifier-mismatch on one line", async () => {
+  const { out } = scratch();
+  for (const breaker of lineBreakers.slice(0, 3)) {
+    await assert.rejects(
+      runKel(
+        options(out, {
+          fetch: answering(recorded("agent-oobi.cesr")),
+          openLink: async () =>
+            standIn(
+              Promise.resolve(
+                walletGiving(`E${breaker}forged`, oobiUrl(identifiers.agent)),
+              ),
+            ),
+        }),
+      ),
+      (error: unknown) =>
+        error instanceof KelRefusal &&
+        error.reason === "identifier-mismatch" &&
+        !breaksALine.test(error.message),
+      JSON.stringify(breaker),
+    );
+  }
+});
+
+test("a fetch that fails with text of several lines, or with nothing at all, is refused fetch-failed on one line", async () => {
+  const { out } = scratch();
+  const url = oobiUrl(identifiers.agent);
+  const failures: unknown[] = [
+    new Error("first\r\nsecond"),
+    new Error("first\rsecond"),
+    Object.assign(new Error("fetch failed"), {
+      cause: new Error("ECONNREFUSED\r127.0.0.1"),
+    }),
+    null,
+    undefined,
+    "a plain string\nof two lines",
+  ];
+  for (const failure of failures) {
+    await assert.rejects(
+      runKel(
+        options(out, {
+          oobi: url,
+          fetch: async () => {
+            throw failure;
+          },
+        }),
+      ),
+      (error: unknown) =>
+        error instanceof KelRefusal &&
+        error.reason === "fetch-failed" &&
+        error.message.includes(url) &&
+        !breaksALine.test(error.message),
+      String(failure),
+    );
+  }
+});
+
+test("a file that cannot be written is refused on one line even when the system's words hold a line break", async () => {
+  const { out } = scratch();
+  await assert.rejects(
+    runKel(
+      options(out, {
+        oobi: oobiUrl(identifiers.agent),
+        fetch: answering(recorded("agent-oobi.cesr")),
+        writeFile: () => {
+          throw new Error(
+            `ENOSPC${lineBreakers[1]}no space${lineBreakers[4]}left`,
+          );
+        },
+      }),
+    ),
+    (error: unknown) =>
+      error instanceof Refusal && !breaksALine.test(error.message),
+  );
+});
+
+test("a staging name that is already there is not this run's to remove: the run refuses, and both files stay as they were", async () => {
+  const { dir, out } = scratch();
+  writeFileSync(out, "the file that was here");
+  const inTheWay = `${out}.${process.pid}.partial`;
+  writeFileSync(inTheWay, "somebody else's file");
+  await assert.rejects(
+    runKel(
+      options(out, {
+        oobi: oobiUrl(identifiers.agent),
+        fetch: answering(recorded("agent-oobi.cesr")),
+      }),
+    ),
+    (error: unknown) =>
+      error instanceof Refusal && !breaksALine.test(error.message),
+  );
+  assert.equal(readFileSync(out, "utf8"), "the file that was here");
+  assert.equal(readFileSync(inTheWay, "utf8"), "somebody else's file");
+  assert.deepEqual(readdirSync(dir).sort(), [
+    "kel.cesr",
+    `kel.cesr.${process.pid}.partial`,
+  ]);
+});
+
+test("a write that fails after making the staging file removes that file and only that one", async () => {
+  const { dir, out } = scratch();
+  writeFileSync(out, "the file that was here");
+  writeFileSync(join(dir, "neighbour"), "not ours");
+  await assert.rejects(
+    runKel(
+      options(out, {
+        oobi: oobiUrl(identifiers.agent),
+        fetch: answering(recorded("agent-oobi.cesr")),
+        writeFile: fullDisk(),
+      }),
+    ),
+    Refusal,
+  );
+  assert.deepEqual(readdirSync(dir).sort(), ["kel.cesr", "neighbour"]);
+  assert.equal(readFileSync(join(dir, "neighbour"), "utf8"), "not ours");
 });

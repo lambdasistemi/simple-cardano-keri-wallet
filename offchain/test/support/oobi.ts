@@ -191,3 +191,20 @@ export const standInLink = (wallet: Record<string, unknown>) => ({
   ],
   env: { SCKW_STANDIN_WALLET: JSON.stringify(wallet) },
 });
+
+/** What ends or rewrites a line when printed: line feed, carriage return, both, next line, the line and paragraph separators, an escape sequence. */
+export const lineBreakers = [
+  "\n",
+  "\r",
+  "\r\n",
+  String.fromCharCode(0x85),
+  String.fromCharCode(0x2028),
+  String.fromCharCode(0x2029),
+  String.fromCharCode(0x1b) + "[2K",
+];
+
+/** A line break, or any control character: nothing a refusal printed on one line may hold. */
+export const breaksALine = new RegExp(
+  "[\\p{Cc}" + String.fromCharCode(0x2028, 0x2029) + "]",
+  "u",
+);
