@@ -53,9 +53,12 @@ flowchart LR
 | About 200 test ADA at your vault's address  | the vault pays fees and the registration deposit, and stands as collateral; the faucet of step 1 sends it |
 | About 20 test ADA for the wallet's address  | the funds you lock and spend in step 5                                                                    |
 
-Two things cost real attention. The deposit of a registered identity stays in the identity's checkpoint: the tools describe no way
-for you to take it back, so register an identity you want registered. And a registration has a clock: the request must be folded
-within the registry's process time, six minutes, after it is booked; step 4 says when.
+Three things cost real attention. The deposit of a registered identity stays in the identity's checkpoint: the tools describe no way
+for you to take it back, so register an identity you want registered. A registration has a clock: the request must be folded
+within the registry's process time, six minutes, after it is booked; step 4 says when. And the app's recovery phrase is the only
+way back to your identity: the app's home screen asks you to verify your recovery phrase until you have; do it, and write the words
+down and keep them somewhere safe. If the phone is lost or reset without them, the identity cannot be used
+again: its registration stays on chain, the funds locked to it stay locked, and you start again from a new identity.
 
 ## 1. Tools and settings
 
@@ -90,7 +93,7 @@ export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-
 nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
 ```
 
-Everything below is typed in that shell, in that folder. The shell clears your environment and keeps only `HOME` and `TERM`, so give
+Everything below is typed in that shell, in that folder. If you leave the shell, enter it again with the last line above and run the `sckw()` line again; the values you copied into it (`ADDRESS`, `AID`, `BOOKING`) are gone with it, so set them again. The shell clears your environment and keeps only `HOME` and `TERM`, so give
 the shell a name for `sckw` and check that all three programs answer:
 
 ```sh
@@ -237,15 +240,15 @@ Copy the identifier, the 44 characters beginning with `E`:
 AID=<the identifier the command printed>
 ```
 
-| If you see                                         | What to do                                                                                                   |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `the wallet app did not answer within 600 seconds` | nothing connected: run the command again and scan sooner                                                     |
-| `fetch-failed`, with the address                   | this computer cannot reach your identity's cloud agent at that address: reach it, then run the command again |
-| `identifier-mismatch`                              | the app is on another identity than its address names: choose your identity in the app                       |
-| `no-oobi-url`                                      | the app gave no address for the identity: update the app                                                     |
-| `no-inception`, `delegated` or `out-of-sequence`   | the answer is not a plain key event log of one identifier: this tutorial needs an ordinary identity          |
-| `unframeable-stream at offset N`                   | the answer was cut short: run the command again                                                              |
-| `cannot write kel.cesr`                            | the file is already there: remove it or choose another name; nothing is overwritten                          |
+| If you see                                                          | What to do                                                                                                                                  |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the wallet app did not answer within 600 seconds`                  | nothing connected: run the command again and scan sooner                                                                                    |
+| `fetch-failed`, with the address                                    | this computer cannot reach your identity's cloud agent at that address: reach it, then run the command again                                |
+| `identifier-mismatch`                                               | the app is on another identity than its address names: choose your identity in the app                                                      |
+| `no-oobi-url`                                                       | the app gave no address for the identity: update the app                                                                                    |
+| `no-inception`, `delegated` or `out-of-sequence`                    | the answer is not a plain key event log of one identifier: this tutorial needs an ordinary identity                                         |
+| `unframeable-stream at offset N`                                    | the answer was cut short: run the command again                                                                                             |
+| `cannot write kel.cesr: kel.cesr.<number>.partial is already there` | a file of that name, left by a run that stopped, is in the folder: remove it and run again; an existing `kel.cesr` is replaced by a new one |
 
 ## 3. Register
 
@@ -331,13 +334,14 @@ ckeri checkpoint --aid "$AID"
 **You see** the identifier, its `current-key`, the `checkpoint-output`, and, last, `links: complete`. `links: complete` is what says the
 chain of evidence from your booking to the checkpoint is whole.
 
-| If you see                                                                                | What to do                                                                                                               |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `there is nothing to fold yet: Koios lists a new request up to about two minutes after …` | wait a minute and run the fold command again                                                                             |
-| `KeyAlreadyRegistered`                                                                    | the identity is registered already; the booking can never be folded; go to step 5                                        |
-| a refusal about the deadline, or a fold evaluated and refused                             | the six minutes passed: the booking is not folded; give its deposit back as below, then start again from step 3          |
-| `checkpoint: none (no output holds the active token of this identifier)`                  | not folded yet, or the provider has not indexed it: wait a minute and read again                                         |
-| `links: not linked`, with `failed-link:`                                                  | the provider does not show a transaction of the chain of evidence yet: read again; do not treat the identity as verified |
+| If you see                                                                                                             | What to do                                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `there is nothing to fold yet: Koios lists a new request up to about two minutes after …`                              | wait a minute and run the fold command again                                                                                    |
+| `the bundle file fold-bundle.json already exists: name a new file, the bundle is created exclusively` (exit status 10) | an earlier fold left its files in the folder: remove them with `rm -r fold-bundle.json fold-witnesses`, then run the fold again |
+| `KeyAlreadyRegistered`                                                                                                 | the identity is registered already; the booking can never be folded; go to step 5                                               |
+| a refusal about the deadline, or a fold evaluated and refused                                                          | the six minutes passed: the booking is not folded; give its deposit back as below, then start again from step 3                 |
+| `checkpoint: none (no output holds the active token of this identifier)`                                               | not folded yet, or the provider has not indexed it: wait a minute and read again                                                |
+| `links: not linked`, with `failed-link:`                                                                               | the provider does not show a transaction of the chain of evidence yet: read again; do not treat the identity as verified        |
 
 ### If the booking's deadline passes before the fold
 
@@ -397,18 +401,27 @@ EOF
 sckw balance
 ```
 
-**You see** the wallet address first, then the funds it holds and the state of your identity's checkpoint:
+**You see** the wallet address first, then the funds it holds and the state of your identity's checkpoint. Straight after step 4 the
+wallet holds nothing, and the checkpoint is too young:
 
 ```text
 wallet address: addr_test1w…
 outputs:
-  (none)
-checkpoint: usable (current key D…)
-chain tip: slot … (…)
+  none
+checkpoint: too young until <time>: a payment may only rely on a checkpoint that has lived for the wallet's window
+chain tip: slot … (<time>)
 ```
 
-The checkpoint line must say `usable` before a payment can go through. Send test ADA to the wallet address with the faucet, as in
-step 1, and run the command again until the output is listed.
+Send test ADA to the wallet address with the faucet, as in step 1, wait for the time the line names, and run the command again until
+the output is listed and the checkpoint is usable:
+
+```text
+outputs:
+  <transaction id>#0  30000000 lovelace
+checkpoint: usable (current key D…)
+```
+
+The checkpoint line must say `usable` before a payment can go through.
 
 | If you see                                                                          | What to do                                                                   |
 | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -425,15 +438,22 @@ Pay five test ADA to your vault's address. The vault pays the fee and stands as 
 sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 ```
 
-**You see** the text of the payment, field by field, and a QR code with a link for the wallet app. When the wallet holds several
-plain outputs, `sckw pay` first merges them into one and waits until the merge is confirmed. In Veridian, scan the QR code, check
-that the payment on the screen is the one you asked for, approve it, and type the app's PIN. The program checks the signature against
-the checkpoint's current key and only then builds, sends and waits. It ends with:
+**You see** the prompt `vault passphrase:`, then the text of the payment, field by field (`asking the wallet app to sign: …`), a QR
+code, a line `link for the wallet app:` and a line saying it waits for the app. When the wallet holds several plain outputs, `sckw pay`
+first merges them into one and waits until the merge is confirmed. In Veridian, open **Cardano connect** and connect as in step 2 (the
+app may say it is still connected to an earlier session and ask whether to disconnect and continue: tap **Continue**). The app shows a
+screen with the identity it will sign with and the signature data, field by field: the domain, the output spent, the payment, the
+destination and the change. Check that it is the payment you asked for, tap **Sign**, and type the app's PIN if it asks. The program
+checks the signature against the checkpoint's current key and only then builds, sends and waits. It prints `submitting <id>` with a
+link and the slot after which that transaction can no longer be included, `payment transaction <id> submitted; waiting for it to
+confirm`, and ends with:
 
 ```text
 transaction id: <64 hexadecimal characters>
 explorer: https://preprod.cexplorer.io/tx/<the same id>
 ```
+
+![Veridian's approval screen: the domain, the spent output, the payment, the destination and the change](images/veridian-sign-request.png)
 
 | If you see                                                       | What to do                                                                                                                                                   |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -447,8 +467,9 @@ explorer: https://preprod.cexplorer.io/tx/<the same id>
 
 ### In Veridian
 
-Rotate the identity's keys in the app. The app signs a rotation, its cloud agent has the witnesses confirm it, and from then on
-the app signs with the new key. The chain still holds the old one.
+On the app's home screen tap **Rotate key**. The screen shows the identity's current signing key, by its first and last
+characters, and a **Rotate key** button: tap it. The app signs a rotation, its cloud agent has the witnesses confirm it, which takes a
+few seconds, and from then on the app signs with the new key. The chain still holds the old one.
 
 ### See why the wallet refuses
 
@@ -463,11 +484,10 @@ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 the key the checkpoint holds, which is the old key; it ends by saying that no payment was built or sent:
 
 ```text
-sckw: the signature does not verify under the identity's current key <first characters of the old key>… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent
+sckw pay: the signature does not verify under the identity's current key <first characters of the old key>… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent
 ```
 
-Nothing was built or sent. An app cannot sign with a key it
-has rotated away, so a signature by the old key after the chain has advanced cannot be produced from the app; the refusal of a
+Nothing was built or sent. An app cannot sign with a key it has rotated away, so a signature by the old key after the chain has advanced cannot be produced from the app; the refusal of a
 signature by another key is recorded against the real script in [the recorded refusals](evidence/preprod-refusals.json).
 
 ### Record the rotation on chain
@@ -498,7 +518,7 @@ whose `checkpoint-output` is not the earlier one, whose `current-key` is the new
 
 ## 7. Pay with the new key
 
-The checkpoint is younger than the wallet's window again: wait five minutes after the advance, read the balance, and pay.
+Read the balance, and pay. The advance did not make the checkpoint too young: the balance is usable at once.
 
 ```sh
 sckw balance
@@ -506,7 +526,7 @@ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 ```
 
 **You see** `checkpoint: usable (current key …)` naming the new key, where step 5 named the old one; then the approval in the app,
-and a confirmed transaction. The same wallet address holds the funds throughout: only the key that may move them changed.
+with the new key, and a confirmed transaction. The same wallet address holds the funds throughout: only the key that may move them changed.
 
 | If you see                      | What to do                                                     |
 | ------------------------------- | -------------------------------------------------------------- |

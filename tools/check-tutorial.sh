@@ -350,7 +350,8 @@ if [[ $selftest -eq 1 ]]; then
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
   control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.6\.0.*$/ckeri 0.0.1/'
-  control stale-sckw-commit '' "the page states 'sckw 0.1.0 (commit 0000000)'" 's/^(sckw 0\.1\.0 \(commit )[0-9a-f]+\)/\10000000)/'
+  control stale-sckw-commit '' "(commit 0000000)'" 's/^(sckw [0-9.]+ \(commit )[0-9a-f]+\)/\10000000)/'
+  control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'
   control other-release '' "the page names the release v0.5.0" 's#(cardano-keri/)v[0-9.]+#\1v0.5.0#'
   control release-with-a-suffix '' "the page names the release v0.6.0-rc.1" 's#(cardano-keri/v[0-9.]+)\?dir#\1-rc.1?dir#'
   control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#sckw#simple-cardano-keri-wallet\#sckw#'

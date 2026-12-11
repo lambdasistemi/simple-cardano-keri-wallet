@@ -1,30 +1,40 @@
 Rehearsal of docs/tutorial.md on Cardano preprod, 2026-12-11, from an empty home directory.
 
-Programs (as the page installs them): ckeri 0.6.0 and singular 1.1.0 from the demo shell of cardano-keri v0.6.0,
-sckw 0.1.0 (commit 01ed88c) pinned by the page. Registry: the preprod registry named in the page (state token 7d80a4f2...7aa55c85...).
+Programs (as the page installs them): ckeri 0.6.0 and singular 1.1.0 from the demo shell of cardano-keri v0.6.0, and sckw 0.2.0
+(commit ea53f07) from its release. The run began with sckw 0.1.0 (commit 01ed88c), the version the page named before the release
+0.2.0 existed (sckw 0.1.0 cannot take a Koios token); once 0.2.0 was out the shell was left, the page's install line was run for
+0.2.0, the shell was entered again, and every sckw step that follows is 0.2.0. Registry: the preprod registry named in the page
+(state token 7d80a4f2...7aa55c85...).
 
 What stood in for what a person does by hand or has on a phone, and what was not run:
   - The Veridian wallet app: Veridian's web build (cardano-foundation/veridian-wallet at ed015b12, webpack dev server on 127.0.0.1:3013),
     driven in a browser with a phone user agent, against a local KERIA and six local witnesses (docker project wallet-tutorial-9; KERIA on
     127.0.0.1:3921-3923). The web build has no camera, so the link that sckw prints was pasted into the app's "Paste contents" field
     instead of scanning the QR code. The app's PIN was typed by the browser driver.
-  - The faucet: a transfer of 200 test ADA to the vault's address, from the funding key by path (~/.secrets/cardano-keri-preprod), built
-    and signed with cardano-cli in a container and sent through Koios (transaction ffe60e5189a4006fd1a561d966ca465a0bf1d25abd5a45409ec024e7ee313d93).
+  - The faucet: transfers of test ADA from the funding key by path (~/.secrets/cardano-keri-preprod), built and signed with cardano-cli
+    in a container and sent through Koios: 200 tADA to the vault (transaction ffe60e5189a4006fd1a561d966ca465a0bf1d25abd5a45409ec024e7ee313d93)
+    and 30 tADA to the wallet address of the second identity (transaction 252a629c5af97530348b0a514e61fc0f91a7fd1bf08787e22b83571c64c20b96).
   - Typing at hidden prompts: the vault passphrase was sent to the terminal by the driver from a file readable only by its owner.
   - The Koios token: the file ~/.secrets/koios, named by path in singular.json as the page's Koios section says, after the public
     limit of this host's address was exhausted (the lines of the refusals are in the transcript below).
   - The Nix installer (the page's step "Get Nix", first part): NOT RUN. Nix was already installed on this host, so nothing stood in for
     it; the page's setting lines and `nix --version` were run, from the empty home directory.
 
+Two identities: the first identity (EMfHh6XO...) was registered by steps 2 to 4 and then lost with the browser profile of the app's
+stand-in (the profile is not kept and no recovery phrase had been written down): a failure of the stand-in, not a step of the page. Steps
+2 to 4 were run again for a second identity (EJTsbVLF...), a new profile in the same web build on the same KERIA, following the page:
+that identity is the one that was funded, paid from, rotated, advanced and paid from again. The first identity stays registered on chain.
+
 Lines of the transcript that are not steps of the page: `clear` (refused: the demo shell has no such command), `echo $?` (the exit
-status, which the page names), `cat` of the receipts folder (a step of the page), and, near the end, a repeated `ckeri checkpoint`
+status, which the page names), `cat` of the receipts folder (a step of the page), and, in the middle, a repeated `ckeri checkpoint`
 of the registry's existing identity (the rerun of the page's check after its text was fixed), a `ckeri registry register` that was
 refused because register-bundle.json already existed (the refusal the page now quotes) and a repeated `singular submit` of the
 return, which sent nothing (to see whether an existing receipt file is refused: it is not, so the page does not need the removal of
 register-receipt.json that the first cleanup did).
 
-The first attempt of the booking was interrupted by the driver and its files were still in the folder: the lines that follow show
-what the page's rows for that case now say.
+The first attempt of the first booking was interrupted by the driver and its files were still in the folder: the lines that follow
+show what the page's rows for that case now say. Its fold then met the provider's limit, the booking's six minutes passed, and the
+page's return of an unfolded booking was run before booking again.
 
 ---- terminal transcript (captured from the rehearsal terminal; nothing typed at a hidden prompt appears) ----
 bash-5.3$ cd; pwd; ls -A | wc -l
@@ -876,5 +886,838 @@ receipt: return-receipt.json
 
 [paolino@epyc:~/keri-tutorial]$ echo $?
 0
+
+[paolino@epyc:~/keri-tutorial]$ exit
+exit
+bash-5.3$ export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0#sckw)/bin/sckw
+downloading 'https://api.github.com/repos/lambdasistemi/simple-cardano-keri-wallet/commits/v0.2.0'[0.0 MiB DL] downloading 'https://github.com/lambdasistemi/simple-cardano-keri-wallet/archive/ea53f07e10471af997ab60d31a6e8a753faa360b.tar.gz'[0.0/0.0 MiB DL] downloading 'https://github.com/lambdasistemi/simple-cardano-keri-wallet/archive/ea53f07e10471af997ab60d31a6e8a753faa360b.tar.gz'[0.3 MiB DL] unpacking 'github:lambdasistemi/simple-cardano-keri-wallet/ea53f07e10471af997ab60d31a6e8a753faa360b' into the Git cache[0.3 MiB DL] evaluating derivation 'github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0#sckw'[0.3 MiB DL] bash-5.3$ echo $SCKW
+/nix/store/5jz69sllh8dcmixfcv7629xswgp4r763-sckw-0.2.0/bin/sckw
+bash-5.3$ nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
+downloading 'https://api.github.com/repos/lambdasistemi/cardano-keri/commits/v0.6.0'evaluating derivation 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'copying '/nix/store/n55ybdjblnmy15x034f9qa23sf79404m-source/offchain' to the storeevaluating derivation 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'copying '/nix/store/n55ybdjblnmy15x034f9qa23sf79404m-source/offchain' to the storeevaluating derivation 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'sckw() { "$SCKW" "$@"; }
+ckeri --version
+singular --version
+sckw --version
+evaluating derivation 'github:NixOS/nixpkgs/13043924aaa7375ce482ebe2494338e058282925?narHash=sha256-nwASzrRDD1JBEu/o8ekKYEXm/oJW6EMCzCRdrwcLe90%3D#bashInteractive'
+[paolino@epyc:~/keri-tutorial]$ sckw() { "$SCKW" "$@"; }
+
+[paolino@epyc:~/keri-tutorial]$ ckeri --version
+ckeri 0.6.0
+
+[paolino@epyc:~/keri-tutorial]$ singular --version
+singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
+
+[paolino@epyc:~/keri-tutorial]$ sckw --version
+sckw 0.2.0 (commit ea53f07)
+
+[paolino@epyc:~/keri-tutorial]$ ADDRESS=addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u
+
+[paolino@epyc:~/keri-tutorial]$ AID=EMfHh6XO_00slQ1kKOC0oQmuFT6YO5cLdx4TgH_sKtnp
+
+[paolino@epyc:~/keri-tutorial]$ sckw kel --out kel.cesr
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▀█ █▄   ▀▄▀▄ █ ▄▄▄▄▄ █
+█ █   █ █▀▀▀█ ▄▀ █▀▀▀▀█ █   █ █
+█ █▄▄▄█ █▀ █▀▀██▄▄▀▀▄▀█ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄▀ ▀▄█ █ █▄▀▄█▄▄▄▄▄▄▄█
+█ ▄   ▀▄  ▄▀▄▀▀▀▀█▀▀▄▀ ▀ ▀▄█ ▀█
+█▀ ▄▀▄█▄█▄█▄█▀ ▄ ▄████▀█▄█ ▄▀██
+█▄█ ▀▄▄▄ ▄ ▄█▄█▄█ ▄▄▀ ██▀▀▀▄▄ █
+█ █▄▄▀▄▄  ▄▀ ▄█▀▄ ▄ █  ██ ▀▄ ██
+█   ▄▀▀▄█ █▀▄▀▀▀▄ █▀▀▀█▀ ▀█ ▀▄█
+█ ██▄█▀▄ ▄ ▄█▀ ▄  ▄ █▄ █▄▄▄▄▀▀█
+█▄█▄▄█▄▄▄ ▄▀█▄█▄▄▀▄▄  ▄▄▄ ▄  ▀█
+█ ▄▄▄▄▄ █▄▄  ▄█▀▄▄██▀ █▄█ ▄█▀▀█
+█ █   █ █ ▀ ▄▀▀▀▄ ▀▀█▄ ▄  ▄▄ ▀█
+█ █▄▄▄█ █ ███▀ ▄▄▄█ ▄▀█▄  ▀▄ ██
+█▄▄▄▄▄▄▄█▄▄▄█▄█▄██▄█▄█▄▄█▄▄████
+
+link for the wallet app: bL8cfk92QYpkdPp6dYepK9y3M2B5Hksewy
+waiting up to 600 seconds for the wallet app to connect and give its OOBI
+wrote kel.cesr: the key event log of EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+
+[paolino@epyc:~/keri-tutorial]$ AID=EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+
+[paolino@epyc:~/keri-tutorial]$ rm -r register-bundle.json register-witnesses
+
+[paolino@epyc:~/keri-tutorial]$ ckeri registry register --wallet-address "$ADDRESS" --bundle register-bundle.json --kli-export kel.cesr
+ckeri: not for mainnet
+how  read journal transactions via Koios ................................ 1.2s
+how  build registry register-1 .......................................... 0.0s
+how  stage registry register-1 7c6a7382…
+how  read registry register-1 output via Koios .......................... 0.0s
+how  build registry register-2 .......................................... 0.0s
+how  stage registry register-2 92534d19…
+how  read registry register-2 output via Koios .......................... 0.0s
+registry register waiting-for-signatures ................................ 9.2s
+registry register waiting-for-signatures (9.2 s)
+receipt: /code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/receipts/registry-register-20261211T094501.641512394Z.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+19
+
+[paolino@epyc:~/keri-tutorial]$ cat ~/.local/state/singular/receipts/registry-register-*.json
+{
+    "bundle": {
+        "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141292434,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6",
+                "step": "registry register-1"
+            },
+            {
+                "deadline": 141292434,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd",
+                "step": "registry register-2"
+            }
+        ],
+        "written": "register-bundle.json"
+    },
+    "command": "registry register",
+    "expected": {
+        "actual-width-ms": "210000",
+        "booking-fee": "1396405",
+        "booking-output": "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd#0",
+        "booking-transaction": "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd",
+        "deadline-ms": "1796975994000",
+        "intended-width-ms": "210000",
+        "note": "this checks the registry's checkpoint address only: it cannot see a terminal key or another pending booking of this identity; the fold is where a duplicate is stopped",
+        "premint-fee": "2135093",
+        "premint-transaction": "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6",
+        "proof-output": "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6#0",
+        "time-left-ms": "562262",
+        "validity-interval-ms": "1796975424000..1796975634000",
+        "validity-interval-slots": "141292224..141292434"
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+{
+    "bundle": {
+        "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141293017,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "baabb7aa6a985d0bf6c9a34de0c47c30c6f039029aa0fde1bf00b4658ce2a563",
+                "step": "registry register-1"
+            },
+            {
+                "deadline": 141293017,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "32680b23ab65caeea62fcdbc9d3152bcd31ef511b67d9ecb2ac3f04c2029bde7",
+                "step": "registry register-2"
+            }
+        ],
+        "written": "register-bundle.json"
+    },
+    "command": "registry register",
+    "expected": {
+        "actual-width-ms": "210000",
+        "booking-fee": "1396405",
+        "booking-output": "32680b23ab65caeea62fcdbc9d3152bcd31ef511b67d9ecb2ac3f04c2029bde7#0",
+        "booking-transaction": "32680b23ab65caeea62fcdbc9d3152bcd31ef511b67d9ecb2ac3f04c2029bde7",
+        "deadline-ms": "1796976577000",
+        "intended-width-ms": "210000",
+        "note": "this checks the registry's checkpoint address only: it cannot see a terminal key or another pending booking of this identity; the fold is where a duplicate is stopped",
+        "premint-fee": "2135093",
+        "premint-transaction": "baabb7aa6a985d0bf6c9a34de0c47c30c6f039029aa0fde1bf00b4658ce2a563",
+        "proof-output": "baabb7aa6a985d0bf6c9a34de0c47c30c6f039029aa0fde1bf00b4658ce2a563#0",
+        "time-left-ms": "551671",
+        "validity-interval-ms": "1796976007000..1796976217000",
+        "validity-interval-slots": "141292807..141293017"
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+{
+    "bundle": {
+        "hash": "cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141294597,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "b33cfa3553b84f054f7e84a2799ea256f918b7d34fbee666089f731ba91d16d7",
+                "step": "registry register-1"
+            },
+            {
+                "deadline": 141294597,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "f7ff3a5200c65af594e110834f615627e8b6e1659c2f92954f36e6f5afa9f267",
+                "step": "registry register-2"
+            }
+        ],
+        "written": "register-bundle.json"
+    },
+    "command": "registry register",
+    "expected": {
+        "actual-width-ms": "210000",
+        "booking-fee": "1396405",
+        "booking-output": "f7ff3a5200c65af594e110834f615627e8b6e1659c2f92954f36e6f5afa9f267#0",
+        "booking-transaction": "f7ff3a5200c65af594e110834f615627e8b6e1659c2f92954f36e6f5afa9f267",
+        "deadline-ms": "1796978157000",
+        "intended-width-ms": "210000",
+        "note": "this checks the registry's checkpoint address only: it cannot see a terminal key or another pending booking of this identity; the fold is where a duplicate is stopped",
+        "premint-fee": "2135093",
+        "premint-transaction": "b33cfa3553b84f054f7e84a2799ea256f918b7d34fbee666089f731ba91d16d7",
+        "proof-output": "b33cfa3553b84f054f7e84a2799ea256f918b7d34fbee666089f731ba91d16d7#0",
+        "time-left-ms": "561189",
+        "validity-interval-ms": "1796977587000..1796977797000",
+        "validity-interval-slots": "141294387..141294597"
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            },
+            {
+                "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+                "state": "landed"
+            },
+            {
+                "hash": "1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963",
+                "state": "landed"
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+{
+    "command": "registry register",
+    "outcome": "client-refusal",
+    "reason": "the bundle file register-bundle.json already exists: name a new file, the bundle is created exclusively"
+}
+{
+    "bundle": {
+        "hash": "bc30b9d79e7ba5425d63f0e04f50ee20555f23b2d45aae4d0cbb5a3dcee9f12b",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-bc30b9d79e7ba5425d63f0e04f50ee20555f23b2d45aae4d0cbb5a3dcee9f12b.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141299253,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "7c6a738242699f7696cc5084efb68a6c1959050af6771455fe916e88aa841437",
+                "step": "registry register-1"
+            },
+            {
+                "deadline": 141299253,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621",
+                "step": "registry register-2"
+            }
+        ],
+        "written": "register-bundle.json"
+    },
+    "command": "registry register",
+    "expected": {
+        "actual-width-ms": "210000",
+        "booking-fee": "1401779",
+        "booking-output": "92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621#0",
+        "booking-transaction": "92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621",
+        "deadline-ms": "1796982813000",
+        "intended-width-ms": "210000",
+        "note": "this checks the registry's checkpoint address only: it cannot see a terminal key or another pending booking of this identity; the fold is where a duplicate is stopped",
+        "premint-fee": "2135093",
+        "premint-transaction": "7c6a738242699f7696cc5084efb68a6c1959050af6771455fe916e88aa841437",
+        "proof-output": "7c6a738242699f7696cc5084efb68a6c1959050af6771455fe916e88aa841437#0",
+        "time-left-ms": "514425",
+        "validity-interval-ms": "1796982243000..1796982453000",
+        "validity-interval-slots": "141299043..141299253"
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            },
+            {
+                "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+                "state": "landed"
+            },
+            {
+                "hash": "1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963",
+                "state": "landed"
+            },
+            {
+                "hash": "cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8",
+                "state": "landed"
+            },
+            {
+                "hash": "c0c7edf13971b8ff8c77c0c2cb1f3805c4e3bc03cad99a7aa570fdc7a7181bfa",
+                "state": "landed"
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+
+[paolino@epyc:~/keri-tutorial]$ BOOKING=92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621#0
+
+[paolino@epyc:~/keri-tutorial]$ singular wallet sign register-bundle.json --vault alice.vault --out register-witnesses
+Vault passphrase:
+register-witnesses/7c6a738242699f7696cc5084efb68a6c1959050af6771455fe916e88aa841437.witness
+signed 7c6a738242699f7696cc5084efb68a6c1959050af6771455fe916e88aa841437, deadline 141299253, among 1 signer addresses
+  effect: the first output matches the complete output prepared by the command
+register-witnesses/92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621.witness
+signed 92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621, deadline 141299253, among 1 signer addresses
+  effect: the first output matches the complete output prepared by the command
+
+[paolino@epyc:~/keri-tutorial]$ singular submit register-bundle.json --witnesses register-witnesses --receipt register-receipt.json
+sleep 120
+ckeri registry fold --pending "$BOOKING" --wallet-address "$ADDRESS" --bundle fold-bundle.json
+echo $?
+submit success ......................................................... 29.4s
+submit success (29.4 s)
+bundleHash: bc30b9d79e7ba5425d63f0e04f50ee20555f23b2d45aae4d0cbb5a3dcee9f12b
+receipt: register-receipt.json
+
+[paolino@epyc:~/keri-tutorial]$ sleep 120
+
+[paolino@epyc:~/keri-tutorial]$ ckeri registry fold --pending "$BOOKING" --wallet-address "$ADDRESS" --bundle fold-bundle.json
+registry fold client-refusal (0 ms)
+reason: the bundle file fold-bundle.json already exists: name a new file, the bundle is created exclusively
+receipt: /code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/receipts/registry-fold-20261211T094750.482742127Z.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+10
+
+[paolino@epyc:~/keri-tutorial]$ rm -r fold-bundle.json fold-witnesses
+
+[paolino@epyc:~/keri-tutorial]$ ckeri registry fold --pending "$BOOKING" --wallet-address "$ADDRESS" --bundle fold-bundle.json
+ckeri: not for mainnet
+how  read journal transactions via Koios ................................ 1.4s
+echo $?
+how  build registry fold-1 .............................................. 0.0s
+how  stage registry fold-1 2b8848ea…
+how  read registry fold-1 output via Koios .............................. 0.0s
+registry fold waiting-for-signatures ................................... 34.0s
+registry fold waiting-for-signatures (34.0 s)
+receipt: /code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/receipts/registry-fold-20261211T094839.618668447Z.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+19
+
+[paolino@epyc:~/keri-tutorial]$ cat ~/.local/state/singular/receipts/registry-fold-*.json
+{
+    "command": "registry fold",
+    "outcome": "client-refusal",
+    "reason": "ckeri: registry fold stopped, the provider could not be read: BackendReadFailure \"ClientFailure {failureCall = CallAddressUtxos, failureAttempts = 5, failureReason = RateLimited Nothing}\"\nnothing was submitted; nothing was spent\n"
+}
+{
+    "bundle": {
+        "hash": "c0c7edf13971b8ff8c77c0c2cb1f3805c4e3bc03cad99a7aa570fdc7a7181bfa",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-c0c7edf13971b8ff8c77c0c2cb1f3805c4e3bc03cad99a7aa570fdc7a7181bfa.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141294957,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "26dfed3fb1f6e79598d8cffa012589d6cd68221be0660f06b3e30153f3a40ef5",
+                "step": "registry fold-1"
+            }
+        ],
+        "written": "fold-bundle.json"
+    },
+    "command": "registry fold",
+    "expected": {
+        "fold-fee": "729707",
+        "fold-outputs": [
+            "26dfed3fb1f6e79598d8cffa012589d6cd68221be0660f06b3e30153f3a40ef5#0",
+            "26dfed3fb1f6e79598d8cffa012589d6cd68221be0660f06b3e30153f3a40ef5#1",
+            "26dfed3fb1f6e79598d8cffa012589d6cd68221be0660f06b3e30153f3a40ef5#2"
+        ],
+        "fold-transaction": "26dfed3fb1f6e79598d8cffa012589d6cd68221be0660f06b3e30153f3a40ef5",
+        "folded": [
+            {
+                "key": "454d66486836584f5f3030736c51316b4b4f43306f516d75465436594f35634c6478345467485f734b746e70",
+                "kind": "registration",
+                "output": "f7ff3a5200c65af594e110834f615627e8b6e1659c2f92954f36e6f5afa9f267#0"
+            }
+        ],
+        "left": "0",
+        "registry-state": "rebuilt from the public history of its state token",
+        "skipped": []
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            },
+            {
+                "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+                "state": "landed"
+            },
+            {
+                "hash": "1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963",
+                "state": "landed"
+            },
+            {
+                "hash": "cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8",
+                "state": "landed"
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+{
+    "command": "registry fold",
+    "outcome": "client-refusal",
+    "reason": "the bundle file fold-bundle.json already exists: name a new file, the bundle is created exclusively"
+}
+{
+    "bundle": {
+        "hash": "75c3bebf5cab76954e080138d656ca488af1bcf7b498d6610fba07d7d0214313",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-75c3bebf5cab76954e080138d656ca488af1bcf7b498d6610fba07d7d0214313.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141299613,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6",
+                "step": "registry fold-1"
+            }
+        ],
+        "written": "fold-bundle.json"
+    },
+    "command": "registry fold",
+    "expected": {
+        "fold-fee": "729501",
+        "fold-outputs": [
+            "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6#0",
+            "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6#1",
+            "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6#2"
+        ],
+        "fold-transaction": "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6",
+        "folded": [
+            {
+                "key": "454a547362564c463756423253594e65643935767437517668563830656139675f7a5a506655755a62753470",
+                "kind": "registration",
+                "output": "92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621#0"
+            }
+        ],
+        "left": "0",
+        "registry-state": "rebuilt from the public history of its state token",
+        "skipped": []
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            },
+            {
+                "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+                "state": "landed"
+            },
+            {
+                "hash": "1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963",
+                "state": "landed"
+            },
+            {
+                "hash": "cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8",
+                "state": "landed"
+            },
+            {
+                "hash": "c0c7edf13971b8ff8c77c0c2cb1f3805c4e3bc03cad99a7aa570fdc7a7181bfa",
+                "state": "landed"
+            },
+            {
+                "hash": "bc30b9d79e7ba5425d63f0e04f50ee20555f23b2d45aae4d0cbb5a3dcee9f12b",
+                "state": "landed"
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+
+[paolino@epyc:~/keri-tutorial]$ singular wallet sign fold-bundle.json --vault alice.vault --out fold-witnesses
+Vault passphrase:
+fold-witnesses/2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6.witness
+signed 2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6, deadline 141299613, among 1 signer addresses
+  effect: the first output matches the complete output prepared by the command
+
+[paolino@epyc:~/keri-tutorial]$ singular submit fold-bundle.json --witnesses fold-witnesses --receipt fold-receipt.json
+submit success ......................................................... 19.7s
+submit success (19.7 s)
+bundleHash: 75c3bebf5cab76954e080138d656ca488af1bcf7b498d6610fba07d7d0214313
+receipt: fold-receipt.json
+
+[paolino@epyc:~/keri-tutorial]$ ckeri checkpoint --aid "$AID"
+source: https://preprod.koios.rest/api/v1
+identifier: EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+current-key: DOCEOsAnok-V6ENUlO96ghopxR6ZXEXrs2pg_6Hfc5r-
+checkpoint-output: 2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6#1
+checkpoint-token-policy: 7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f
+checkpoint-token-name: 86c0ce2eae6411a9ad781eff09844b8d063b49dfe151e42fc4ce3ce5b84c30e2
+fold-transaction: 2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6
+fold-chain-point: slot 141299345 block ca5217dfbdebd47ad66c854287e9134113e3c41dac619075f77e659d1a0de428
+pending-output: 92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621#0
+booking-transaction: 92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621
+booking-output-index: 0
+inception-digest: EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+links: complete
+
+[paolino@epyc:~/keri-tutorial]$ cat > sckw.json <<EOF
+> {
+>   "identifier": "$AID",
+>   "state-policy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+>   "seed": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77#1",
+>   "checkpoint-credential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+>   "window-milliseconds": 300000
+> }
+> EOF
+sckw balance
+[paolino@epyc:~/keri-tutorial]$ sckw balance
+wallet address: addr_test1wrrk0dd24h77d69lswe64ywh3n4xzwcf5vdm0whes75cupg0krt9v
+outputs:
+  none
+checkpoint: too young until 2026-12-11T09:52:33Z: a payment may only rely on a checkpoint that has lived for the wallet's window
+chain tip: slot 141299373 (2026-12-11T09:49:33Z)
+
+[paolino@epyc:~/keri-tutorial]$ sckw balance
+wallet address: addr_test1wrrk0dd24h77d69lswe64ywh3n4xzwcf5vdm0whes75cupg0krt9v
+outputs:
+  252a629c5af97530348b0a514e61fc0f91a7fd1bf08787e22b83571c64c20b96#0  30000000 lovelace
+checkpoint: usable (current key DOCEOsAn…)
+chain tip: slot 141299634 (2026-12-11T09:53:54Z)
+
+[paolino@epyc:~/keri-tutorial]$ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+vault passphrase:
+asking the wallet app to sign: {"domain":"simple-cardano-keri-wallet/unlock/1","spend":"252a629c5af97530348b0a514e61fc0f91a7fd1bf08787e22b83571c64c20b96#0","payment":5000000,"to":"addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u","change":25000000}
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▀█ █▄   ▀▀██ █ ▄▄▄▄▄ █
+█ █   █ █▀▀▀█ ▄▀ █▀▄█▀█ █   █ █
+█ █▄▄▄█ █▀ █▀▀██▄▄▄▀▄██ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄▀ ▀▄█ █ █ ▀▄█▄▄▄▄▄▄▄█
+█ ▄  ▄▀▄  ▄▀▄▀▀▀▀█▀▀▀▄ █ ▀▄▀ ▀█
+█▄▄█▀  ▄█▀█▄█▀ ▄ ▀▄ ▀▀▄▀██ ▄▀▀█
+██  █▄▀▄ █▄▄█▄█▄▄ ██▀▄▀▀  ▀ ▄ █
+█ ▀▀▄ █▄▄ ██ ▄█▀▄▄▄██▄▄█▀▀▄█▀██
+█▀ █▄██▄█▄ █▄▀▀▀▀▀██▀▀▀▀▄▀▄▄▄▄█
+█ █▄▀  ▄█▀█ █▀ ▄▄█▄ ▀█▀ ▀▀▄█▀▀█
+█▄█▄█▄█▄▄▀▀██▄█▄▀▀███ ▄▄▄  ▄ ▀█
+█ ▄▄▄▄▄ █▄██ ▄█▀▄ ██▀ █▄█ ▀▄▀▀█
+█ █   █ █  ▀▄▀▀▀▄ ▄██ ▄▄  █▄ ▀█
+█ █▄▄▄█ █ ███▀ ▄ █▄▄█▄▀▀▄  █ ██
+█▄▄▄▄▄▄▄█▄▄▄█▄█▄████▄██████████
+
+link for the wallet app: bXzkm16aHV6ZCanYJBa621VxJWRUsHwJKt
+waiting up to 600 seconds for the wallet app to connect and sign
+submitting 2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4 (https://preprod.cexplorer.io/tx/2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4), valid until slot 141300965 (2026-12-11T10:16:05Z)
+payment transaction 2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4 submitted; waiting for it to confirm
+transaction id: 2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4
+explorer: https://preprod.cexplorer.io/tx/2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4
+
+[paolino@epyc:~/keri-tutorial]$ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+vault passphrase:
+asking the wallet app to sign: {"domain":"simple-cardano-keri-wallet/unlock/1","spend":"2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4#1","payment":5000000,"to":"addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u","change":20000000}
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▀█ █▄   ▀▄▄▄ █ ▄▄▄▄▄ █
+█ █   █ █▀▀▀█ ▄▀ ███▄▀█ █   █ █
+█ █▄▄▄█ █▀ █▀▀██▄▄▄ █▄█ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄▀ ▀▄█ █ █ ▀▄█▄▄▄▄▄▄▄█
+█ ▄▄▄▄█▄▄▄▄▀▄▀▀▀▀█▀█▄  █ ▀ █▄▀█
+█▄▄  ▄▄▄ ▄█▄█▀ ▄ ▄█ ▀▀▀█ ▄▀██▀█
+█▄▀▄ ▄▀▄█▀ ▄█▄█▄ ▀▀▀▄▀▄▀▀▀▄█▀ █
+█  ▄█▄ ▄▄▄█  ▄█▀ ▄▄▄█▄█▀▀▀▄█▀▀█
+█▀  ▄█▀▄█▀ ▄▄▀▀▀ ▀▄█▀▀▀█▀▀▄ ▄██
+█ █ █▄█▄▄ ▀██▀ ▄  █▄▀▄▀ ▄ ▀█▀▀█
+█▄███▄▄▄█▀███▄█▄ ▀███ ▄▄▄ ▀█ ▀█
+█ ▄▄▄▄▄ █▄   ▄█▀▄▀▄█  █▄█ ▀▄▀▀█
+█ █   █ █  ▄▄▀▀▀▀▀▄▄▀  ▄ ▄██ ▀█
+█ █▄▄▄█ █  ▀█▀ ▄▄████ ▀▄▀▄▀▄ ██
+█▄▄▄▄▄▄▄█▄▄▄█▄█▄▄█▄█▄██▄█▄▄████
+
+link for the wallet app: bRotQ8FBS1fmD7N3kcaNZSmHXKqW5bNEAA
+waiting up to 600 seconds for the wallet app to connect and sign
+sckw pay: the signature does not verify under the identity's current key DOCEOsAn… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent
+
+[paolino@epyc:~/keri-tutorial]$ sckw kel --out kel-rotated.cesr
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▄▀ ▀  ▄▄▀█▀▄▄█ ▄▄▄▄▄ █
+█ █   █ █   █▀█▀▀▄▀▄ ▄█ █   █ █
+█ █▄▄▄█ █▄█▀ ▄▀▄▀  █ ██ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄█ █ █▄▀ ▀▄▀▄█▄▄▄▄▄▄▄█
+█ ▄▄ ▀█▄█▄█ ▄  ▀ ▄▀  ▀ █▀ ▄ ▀ █
+█▀ █▄█▀▄    ▄▄▄█▀██▄▀██ ▀█▄█ ▀█
+█▀ ▀ ▄█▄█▀▄▄▀ █  ▄▀█ ▄▀█▄██  ██
+█ ▀█▀▄▄▄█▀ ▄ █▄▀█▄█▄▄▀▄▄██ ▄  █
+█▄█▀▀▀█▄▀▄█▄█▄█ █▄ ▄█▀ █▀█  █ █
+█▄█▀██▀▄▄█▄▀▀█    ▀▄█▀██▄ █▀█▀█
+██▄▄▄█▄▄▄ ▀▀██▄▄█▀▄██ ▄▄▄ ▀▄▀ █
+█ ▄▄▄▄▄ ████▀▀▀ █▀▄▄▄ █▄█ ▄█▄██
+█ █   █ █▀ █ █▀█  ███▄ ▄  ▄ ▄▀█
+█ █▄▄▄█ █ ▀▄█ ▀▄▀█▄█▄▀ █ ███▀▄█
+█▄▄▄▄▄▄▄█▄▄▄▄███▄██▄▄▄██▄█▄█▄██
+
+link for the wallet app: bJQkbX7q3mXuHUtpbhtyfmwbNEH4KipwR6
+waiting up to 600 seconds for the wallet app to connect and give its OOBI
+wrote kel-rotated.cesr: the key event log of EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+
+[paolino@epyc:~/keri-tutorial]$ ckeri registry advance --aid "$AID" --rotation-export kel-rotated.cesr --wallet-address "$ADDRESS" --bundle advance-bundle.json
+ckeri: not for mainnet
+how  read journal transactions via Koios ................................ 1.3s
+how  build registry advance-1 ........................................... 0.0s
+how  stage registry advance-1 a8de7a19…
+how  read registry advance-1 output via Koios ........................... 0.0s
+registry advance waiting-for-signatures ................................ 12.9s
+registry advance waiting-for-signatures (12.9 s)
+receipt: /code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/receipts/registry-advance-20261211T100102.721724338Z.json
+
+[paolino@epyc:~/keri-tutorial]$ echo $?
+19
+
+[paolino@epyc:~/keri-tutorial]$ cat ~/.local/state/singular/receipts/registry-advance-*.json
+{
+    "bundle": {
+        "hash": "1558b698af50fdafcb4233535dfaa548959209a5f206556c92048f9716f1d44c",
+        "saved": "/code/.lanes-tmp/keri-m1/wallet-tutorial-9/co/run-home/.local/state/singular/net-1/7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f-7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e/wallets/beff28bcb20875f5f29281e6c6d67ca115fc4efc741a0aa76e89175d/submissions/bundle-1558b698af50fdafcb4233535dfaa548959209a5f206556c92048f9716f1d44c.bundle",
+        "signers": [
+            "addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u"
+        ],
+        "transactions": [
+            {
+                "deadline": 141303629,
+                "effects": [
+                    "the first output matches the complete output prepared by the command"
+                ],
+                "identity": "a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a",
+                "step": "registry advance-1"
+            }
+        ],
+        "written": "advance-bundle.json"
+    },
+    "command": "registry advance",
+    "expected": {
+        "advance-fee": "1515939",
+        "advance-transaction": "a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a",
+        "checkpoint-output": "a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a#0",
+        "checkpoint-spent": "2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6#1",
+        "sequence": "0 -> 1"
+    },
+    "outcome": "waiting-for-signatures",
+    "reconciled": {
+        "bundles": [
+            {
+                "died": [
+                    "4118b5b905d97519dd7a583ecfeec6dfc7efa167fbff585771b8915037884afd"
+                ],
+                "hash": "536def8baa20afa484771ceffeb2bdbd28decf2c3bf4c1112d9b19183c49f3a6",
+                "reason": "expired, rebuild",
+                "state": "dead",
+                "wentThrough": [
+                    "8054fbbbed935db537767e1d1fa74b6f3c83f775e8b6de612e8154c65ca5def6"
+                ]
+            },
+            {
+                "hash": "48376648517d045c220ae7520fb5f916781ebf7515e87e309947e3cf93facd00",
+                "state": "landed"
+            },
+            {
+                "hash": "1de0182b461357976412037bced2a8bcb65b5a2b65b97b68bd55540c039c2963",
+                "state": "landed"
+            },
+            {
+                "hash": "cec995ba7c075fe5eb20f0bf1561ecdae565ea50109e421a904fd689891a89e8",
+                "state": "landed"
+            },
+            {
+                "hash": "c0c7edf13971b8ff8c77c0c2cb1f3805c4e3bc03cad99a7aa570fdc7a7181bfa",
+                "state": "landed"
+            },
+            {
+                "hash": "bc30b9d79e7ba5425d63f0e04f50ee20555f23b2d45aae4d0cbb5a3dcee9f12b",
+                "state": "landed"
+            },
+            {
+                "hash": "75c3bebf5cab76954e080138d656ca488af1bcf7b498d6610fba07d7d0214313",
+                "state": "landed"
+            }
+        ],
+        "excluded": [],
+        "observed": [],
+        "recovery": [],
+        "rolledBack": []
+    }
+}
+
+[paolino@epyc:~/keri-tutorial]$ singular wallet sign advance-bundle.json --vault alice.vault --out advance-witnesses
+Vault passphrase:
+advance-witnesses/a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a.witness
+signed a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a, deadline 141303629, among 1 signer addresses
+  effect: the first output matches the complete output prepared by the command
+
+[paolino@epyc:~/keri-tutorial]$ singular submit advance-bundle.json --witnesses advance-witnesses --receipt advance-receipt.json
+submit success ......................................................... 25.7s
+submit success (25.7 s)
+bundleHash: 1558b698af50fdafcb4233535dfaa548959209a5f206556c92048f9716f1d44c
+receipt: advance-receipt.json
+
+[paolino@epyc:~/keri-tutorial]$ ckeri checkpoint --aid "$AID"
+source: https://preprod.koios.rest/api/v1
+identifier: EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+current-key: DDt5QFXER9DgJ8N3CE0AtJGzvwIOYnNYdVLJpyFCvxjM
+checkpoint-output: a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a#0
+checkpoint-token-policy: 7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f
+checkpoint-token-name: 86c0ce2eae6411a9ad781eff09844b8d063b49dfe151e42fc4ce3ce5b84c30e2
+fold-transaction: 2b8848ea662d39fa70123ee8baea71004451a708d5b8813a411d5d5c05bb2fd6
+fold-chain-point: slot 141299345 block ca5217dfbdebd47ad66c854287e9134113e3c41dac619075f77e659d1a0de428
+advance-transaction: a8de7a1934bffd8df307af9f7914a2706dde8e73d65d4c436c1f110d257c555a
+pending-output: 92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621#0
+booking-transaction: 92534d194ecc04c334251cbde0aa68632ed364c847ab7cd568d2ebd1ee925621
+booking-output-index: 0
+inception-digest: EJTsbVLF7VB2SYNed95vt7QvhV80ea9g_zZPfUuZbu4p
+links: complete
+
+[paolino@epyc:~/keri-tutorial]$ sckw balance
+wallet address: addr_test1wrrk0dd24h77d69lswe64ywh3n4xzwcf5vdm0whes75cupg0krt9v
+outputs:
+  2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4#1  25000000 lovelace
+checkpoint: usable (current key DDt5QFXE…)
+chain tip: slot 141300110 (2026-12-11T10:01:50Z)
+
+[paolino@epyc:~/keri-tutorial]$ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+vault passphrase:
+asking the wallet app to sign: {"domain":"simple-cardano-keri-wallet/unlock/1","spend":"2d8c026aa5c064345df3947eccb93a9aa733904295d1ec5b1834a0b9058472e4#1","payment":5000000,"to":"addr_test1vzl0729ukgy8ta0jj2q7d3kk0js3tlzwl36p5z48d6y3whgx3xw5u","change":20000000}
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+█ ▄▄▄▄▄ █▄▀ ▀  ▄▄▀▀█▄ █ ▄▄▄▄▄ █
+█ █   █ █   █▀█▀▀▄▀█▀▀█ █   █ █
+█ █▄▄▄█ █▄█▀ ▄▀▄▀ ██▀▀█ █▄▄▄█ █
+█▄▄▄▄▄▄▄█▄█ █ █▄▀ ▀ ▀▄█▄▄▄▄▄▄▄█
+█▄▄▄▄█▀▄█ █ ▄  ▀ ▄▄▄ ▄ ▀▀ ▄ █▄█
+█ ▀▄█▀▄▄▄   ▄▄▄█▀▄█▄██▄██ ▄▄ ▀█
+██▄▀▄▀ ▄█▄▄▄▀ █     █▄███▄▀▀ ██
+█▀▄▀▄█▀▄█▄▀█ █▄▀███  ▀ █  ▀█  █
+██▄   █▄ █ ▀█▄█  █▄ ▀▀ █▀▄▀▄ ▀█
+█▄██▀▀▀▄▄█▀▀▀█   █▀█▀ ▄ █▄▄▀█▀█
+██▄████▄█ ▄███▄▄█ █ █ ▄▄▄ █▄▀ █
+█ ▄▄▄▄▄ ██ ▄▀▀▀ █▄█▀█ █▄█ ▄█▄██
+█ █   █ █▀█▄ █▀█▀▀▄██▄ ▄▄ ▀ ▄▀█
+█ █▄▄▄█ █ █▄█ ▀▄█▄▄▀▄▀█▄ ▀ █▀▄█
+█▄▄▄▄▄▄▄█▄█▄▄██████▄▄▄▄█▄█▄█▄██
+
+link for the wallet app: bVQYEA3dqtwKfLzEbKVS7Zpiv4TCjbmbkw
+waiting up to 600 seconds for the wallet app to connect and sign
+submitting 21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97 (https://preprod.cexplorer.io/tx/21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97), valid until slot 141301387 (2026-12-11T10:23:07Z)
+payment transaction 21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97 submitted; waiting for it to confirm
+transaction id: 21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97
+explorer: https://preprod.cexplorer.io/tx/21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97
+
+[paolino@epyc:~/keri-tutorial]$ sckw balance
+wallet address: addr_test1wrrk0dd24h77d69lswe64ywh3n4xzwcf5vdm0whes75cupg0krt9v
+outputs:
+  21f1f502a810f6378afab82f106fc14c4cf9cfd06c5e2e6be8142fac7317af97#1  20000000 lovelace
+checkpoint: usable (current key DDt5QFXE…)
+chain tip: slot 141300286 (2026-12-11T10:04:46Z)
 
 [paolino@epyc:~/keri-tutorial]$

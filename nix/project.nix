@@ -364,11 +364,11 @@ let
           fi
         done < <(find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum)
 
-        # The release is named in flake.nix, and in the tutorial page, which the reader must type it from; the tutorial check fails
+        # The release is named in flake.nix, in the tutorial page, which the reader must type it from, and in the transcript of the run of that page, which records what was typed; the tutorial check fails
         # when the page names another release than the flake pins.
         named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git | sort | paste -sd' ' || true)
-        if [ "$named" != "./docs/tutorial.md ./flake.nix" ]; then
-          echo "the release must be named in flake.nix and docs/tutorial.md only; found in: $named" >&2
+        if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./docs/tutorial.md ./flake.nix" ]; then
+          echo "the release must be named in flake.nix, docs/tutorial.md and the rehearsal transcript only; found in: $named" >&2
           status=1
         fi
 
