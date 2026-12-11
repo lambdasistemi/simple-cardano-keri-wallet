@@ -13,7 +13,7 @@
 # `sckw`, `ckeri` or `singular` is judged. Its command words must be commands of the program (sckw's from `sckw --help`, ckeri's from
 # `ckeri --help` and the registry commands that line names, singular's from `singular --help`), and each flag of it, long or short,
 # must be in that command's own help. Every other long flag anywhere in the page must be a flag of some command of the three programs.
-# A registry deployment command (ckeri's or singular's) is refused wherever the page writes it, in a statement or in prose. The
+# A registry deployment command (ckeri's, singular's or open-datum) is refused as any other command the page names that is not allowed. The
 # release the page names must be RELEASE, the sckw it installs must be the commit SCKW_REV, and its three version lines must be the
 # lines the built programs print. The check refuses to pass when it read too few statements: it would pass on nothing.
 set -uo pipefail
@@ -118,7 +118,7 @@ command_segments() {
     n = split($0, t, " ")
     for (i = 1; i <= n; i++) {
       w = t[i]; gsub(/^["\x27]+|["\x27]+$/, "", w)
-      if (w == "sckw" || w == "ckeri" || w == "singular") {
+      if (w == "sckw" || w == "ckeri" || w == "singular" || w == "open-datum") {
         seg = t[i]
         for (j = i + 1; j <= n; j++) { if (t[j] ~ /^(&&|\|\||;|\||\(|\)|`|&)$/) break; seg = seg " " t[j] }
         print seg
@@ -155,6 +155,10 @@ judge() { # judge LINENO SEGMENT WHOLE-STATEMENT
   [[ ${#tokens[@]} -gt 0 ]] || return 0
   bin=${tokens[0]#[\"\']}
   bin=${bin%[\"\']}
+  if [[ $bin == open-datum ]]; then
+    fail "page line $lineno: the page writes a registry deployment command (open-datum): $statement"
+    return 0
+  fi
   [[ $bin == sckw || $bin == ckeri || $bin == singular ]] || return 0
   checked=$((checked + 1))
   for t in "${tokens[@]:1}"; do
@@ -204,6 +208,10 @@ judge() { # judge LINENO SEGMENT WHOLE-STATEMENT
       [[ -z $found ]] || read -ra path <<<"$found"
       ;;
   esac
+  # a registry deployment command is judged here, on the same inventory of commands as every other: ckeri's and singular's
+  if [[ $bin == ckeri && ${path[*]:-} == "registry deploy" ]] || [[ $bin == singular && ${path[*]:-} == "registry create" ]]; then
+    fail "page line $lineno: the page writes a registry deployment command ($bin ${path[*]}): $statement"
+  fi
   seen_commands["$bin ${path[*]:-}"]=1
   allow=$(allowed_for "$bin" "${path[@]}")
   for t in "${tokens[@]:1}"; do
@@ -242,10 +250,7 @@ while IFS= read -r flag; do
   [[ " $union " == *" $flag "* ]] || fail "the page names the flag $flag, which no command of sckw, ckeri or singular has"
 done < <(sed -E '/(^|[^A-Za-z])nix /d; s/`nix [^`]*`//g' "$page" | long_flags_in)
 
-# no registry deployment command: ckeri's `registry deploy`, singular's `registry create`, and open-datum, wherever the page writes them
-while IFS= read -r hit; do
-  fail "the page writes a registry deployment command: $hit"
-done < <(tr '\n' ' ' <"$page" | sed -E 's/\\ +/ /g; s/[[:space:]]+/ /g' | grep -o -i -E 'registry[ `]+(deploy|create)|open-datum')
+# (a registry deployment command is refused by the same judgement as every other command, above)
 
 # the release the page names is the one the flake pins, and every mention of it names that one
 named_releases=$(grep -oE "github:lambdasistemi/cardano-keri/[^?#'\" ]+" "$page" | sort -u)
@@ -332,6 +337,8 @@ if [[ $selftest -eq 1 ]]; then
   control invented-command-in-if-condition 'if sckw frobnicate; then true; fi' frobnicate
   control invented-flag-in-if-condition 'if sckw balance --frobnicate; then true; fi' --frobnicate
   control deployment-command-after-continuation $'ckeri registry \\\n  deploy --vault alice.vault' 'registry deployment command'
+  control deployment-command-quoted-and-continued $'ckeri registry \\\n  "deploy" --vault alice.vault' 'registry deployment command'
+  control open-datum-registry-creation 'open-datum registry create --vault alice.vault' 'registry deployment command'
   control deployment-command 'ckeri registry deploy --vault alice.vault' 'registry deployment command'
   control singular-registry-creation 'singular registry create --vault alice.vault' 'registry deployment command'
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
