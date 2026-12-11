@@ -5,6 +5,18 @@
     # The same nixpkgs revision cardano-keri builds with, so that Aiken is the same compiler (v1.1.23).
     nixpkgs.url = "github:NixOS/nixpkgs/753cc8a3a87467296ddd1fa93f0cc3e81120ee46";
 
+    # The packaging of the release artifacts: the Linux bundlers, and the shared builders of the artifact set, the
+    # install test and the Homebrew bundle.
+    bundlers = {
+      url = "github:NixOS/bundlers";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    dev-assets = {
+      url = "github:paolino/dev-assets/03598aca12f569acb7c21556806b16887272634b";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.bundlers.follows = "bundlers";
+    };
+
     # The cardano-keri release the wallet is built against. This is the only place that names it:
     # moving to another release is a change of this one line, followed by regenerating the vectors.
     cardano-keri = {
@@ -17,19 +29,50 @@
     {
       self,
       nixpkgs,
+      bundlers,
+      dev-assets,
       cardano-keri,
     }:
     let
-      system = "x86_64-linux";
-      pkgs = import nixpkgs { inherit system; };
-      project = import ./nix/project.nix { inherit pkgs self cardano-keri; };
+      linux = "x86_64-linux";
+      pkgsOf = system: import nixpkgs { inherit system; };
+      projectOf =
+        system:
+        import ./nix/project.nix {
+          pkgs = pkgsOf system;
+          inherit self cardano-keri dev-assets;
+        };
+
+      # The checks, apps and documentation of the wallet exist for x86_64-linux only.
+      project = projectOf linux;
+      pkgs = pkgsOf linux;
+
+      # The release artifacts. The release ones are named by the version of the package; the development ones carry
+      # the revision too, so that two builds of one version are not mistaken for each other.
+      inherit (project.parts) version commit;
+      devVersion = "${version}-${commit}";
+      linuxRelease =
+        artifactVersion:
+        import ./nix/linux-release.nix {
+          inherit
+            pkgs
+            bundlers
+            dev-assets
+            version
+            artifactVersion
+            ;
+          system = linux;
+          package = project.packages.sckw;
+        };
     in
     {
-      packages.${system} = project.packages // {
+      packages.${linux} = project.packages // {
         default = project.packages.sckw;
+        linux-release-artifacts = linuxRelease version;
+        linux-dev-release-artifacts = linuxRelease devVersion;
       };
-      apps.${system} = project.apps;
-      checks.${system} = project.checks;
-      devShells.${system}.default = project.devShell;
+      apps.${linux} = project.apps;
+      checks.${linux} = project.checks;
+      devShells.${linux}.default = project.devShell;
     };
 }

@@ -2,6 +2,7 @@
   pkgs,
   self,
   cardano-keri,
+  dev-assets,
 }:
 let
   inherit (pkgs) lib;
@@ -184,11 +185,22 @@ let
   # The source revision this build comes from, as `sckw --version` prints it.
   commit = self.shortRev or self.dirtyShortRev or "unknown";
 
-  # The prebuilt native part of WebRTC (node-datachannel, version of the lock file), which its install script would fetch.
-  dataChannelBinary = pkgs.fetchurl {
-    url = "https://github.com/murat-dogan/node-datachannel/releases/download/v0.32.3/node-datachannel-v0.32.3-napi-v8-linux-x64.tar.gz";
-    hash = "sha256-QJKvyc1ZSjMm6xvYI9pFKyJ7dC6oIiaJss6m9zRM9no=";
-  };
+  # The prebuilt native part of WebRTC (node-datachannel, version of the lock file), which its install script would fetch,
+  # for the system the program is built on.
+  dataChannelBinary =
+    let
+      release = "https://github.com/murat-dogan/node-datachannel/releases/download/v0.32.3";
+    in
+    if pkgs.stdenv.hostPlatform.system == "aarch64-darwin" then
+      pkgs.fetchurl {
+        url = "${release}/node-datachannel-v0.32.3-napi-v8-darwin-arm64.tar.gz";
+        hash = "sha256-afv/2suavaKnaAlpNEMyi2qtca8llH4HM5EzQDZfTag=";
+      }
+    else
+      pkgs.fetchurl {
+        url = "${release}/node-datachannel-v0.32.3-napi-v8-linux-x64.tar.gz";
+        hash = "sha256-QJKvyc1ZSjMm6xvYI9pFKyJ7dC6oIiaJss6m9zRM9no=";
+      };
 
   sckwNode = pkgs.buildNpmPackage {
     pname = "sckw-node";
@@ -200,8 +212,8 @@ let
     # program needs is put in place below.
     npmFlags = [ "--ignore-scripts" ];
     npmRebuildFlags = [ "--ignore-scripts" ];
-    nativeBuildInputs = [ pkgs.autoPatchelfHook ];
-    buildInputs = [ pkgs.stdenv.cc.cc.lib ];
+    nativeBuildInputs = lib.optionals pkgs.stdenv.isLinux [ pkgs.autoPatchelfHook ];
+    buildInputs = lib.optionals pkgs.stdenv.isLinux [ pkgs.stdenv.cc.cc.lib ];
     postInstall = ''
       tar -xzf ${dataChannelBinary} -C $out/lib/node_modules/simple-cardano-keri-wallet/node_modules/node-datachannel
     '';
@@ -511,12 +523,30 @@ let
 
   # ---------------------------------------------------------------- the census
 
+  # Run by a workflow step against the artifacts a release builds, which an app of the wallet itself cannot do.
+  linuxApps = lib.optionalAttrs pkgs.stdenv.isLinux {
+    linux-artifact-smoke = {
+      type = "app";
+      program = lib.getExe (
+        import ./linux-artifact-smoke.nix {
+          inherit
+            pkgs
+            dev-assets
+            version
+            commit
+            ;
+        }
+      );
+    };
+  };
+
   baseApps =
     lib.mapAttrs (_: app: {
       type = "app";
       program = lib.getExe app;
     }) scriptApps
-    // extraApps;
+    // extraApps
+    // linuxApps;
   baseChecks = lib.mapAttrs mkCheck scriptApps;
 
   census = pkgs.writeShellApplication {
@@ -579,6 +609,16 @@ let
   };
 in
 {
+  # What the release builds are made from.
+  parts = {
+    inherit
+      version
+      commit
+      sckwNode
+      blueprint
+      ;
+  };
+
   packages = {
     inherit sckw docs;
     onchain-staged = onchainStaged;

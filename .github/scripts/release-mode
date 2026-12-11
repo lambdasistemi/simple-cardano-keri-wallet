@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# What a run of a release workflow does, decided once and written to $GITHUB_OUTPUT for the steps after it:
+#
+#   pull-request  a pull request: build and test, publish nothing
+#   pre-release   a tag v<X.Y.Z>-rc.<N>: the artifacts of the development version, a GitHub pre-release, the sckw-dev formula
+#   release       a tag v<X.Y.Z>: the artifacts of the package version, the GitHub release, the sckw formula
+#
+# The environment holds EVENT (the event name of the run) and TAG (the tag a dispatched run publishes).
+set -euo pipefail
+
+event="${EVENT:?the event name is needed}"
+tag="${TAG:-}"
+
+package_version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' offchain/package.json)"
+[ -n "$package_version" ] || { echo "no version in offchain/package.json" >&2; exit 1; }
+commit="$(git rev-parse HEAD | cut -c1-7)"
+
+case "$event" in
+  pull_request)
+    mode=pull-request
+    ;;
+  workflow_dispatch)
+    case "$tag" in
+      v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]*) mode=pre-release ;;
+      v[0-9]*.[0-9]*.[0-9]*) mode=release ;;
+      *)
+        echo "the tag '$tag' is neither v<X.Y.Z> nor v<X.Y.Z>-rc.<N>" >&2
+        exit 1
+        ;;
+    esac
+    ;;
+  *)
+    echo "a release workflow does not run on the event '$event'" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$mode" = release ]; then
+  # The tag names the version the program reports.
+  if [ "$tag" != "v$package_version" ]; then
+    echo "the tag $tag disagrees with the package version $package_version" >&2
+    exit 1
+  fi
+  artifact_version="$package_version"
+else
+  artifact_version="$package_version-$commit"
+fi
+
+{
+  echo "mode=$mode"
+  echo "tag=$tag"
+  echo "package_version=$package_version"
+  echo "commit=$commit"
+  echo "artifact_version=$artifact_version"
+  echo "banner=sckw $package_version (commit $commit)"
+} | tee -a "${GITHUB_OUTPUT:-/dev/null}"
