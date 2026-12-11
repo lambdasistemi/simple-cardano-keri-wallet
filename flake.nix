@@ -20,15 +20,12 @@
     # The cardano-keri release the wallet is built against. This is the only place that names it:
     # moving to another release is a change of this one line, followed by regenerating the vectors.
     cardano-keri = {
-      url = "github:lambdasistemi/cardano-keri/v0.6.0";
+      url = "github:lambdasistemi/cardano-keri/wallet-0.2.0";
       flake = false;
     };
 
-    # The programs the tutorial page runs: ckeri and singular as the release publishes them, in the shell of its demo. The same release as above.
-    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain";
-
-    # The sckw the tutorial page installs, at the release it states: the check builds this one, so the page and the check name the same program.
-    sckw-released.url = "github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0";
+    # The programs of the tutorial package: ckeri and singular as the release publishes them, in the shell of its demo. The same release as above.
+    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/wallet-0.2.0?dir=offchain";
   };
 
   outputs =
@@ -39,7 +36,6 @@
       dev-assets,
       cardano-keri,
       cardano-keri-release,
-      sckw-released,
     }:
     let
       linux = "x86_64-linux";
@@ -53,7 +49,6 @@
             self
             cardano-keri
             cardano-keri-release
-            sckw-released
             ;
         };
 
