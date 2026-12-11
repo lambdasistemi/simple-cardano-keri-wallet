@@ -111,12 +111,14 @@ let
         "sckw --help >/dev/null"
         "sckw balance --help >/dev/null"
         "sckw pay --help >/dev/null"
+        "sckw kel --help >/dev/null"
       ];
       formulaTest = ''
         assert_match "sckw ${version} (commit ${commit})", shell_output("#{bin}/sckw --version")
         system "#{bin}/sckw", "--help"
         system "#{bin}/sckw", "balance", "--help"
         system "#{bin}/sckw", "pay", "--help"
+        system "#{bin}/sckw", "kel", "--help"
       '';
     }
     // lib.optionalAttrs development {

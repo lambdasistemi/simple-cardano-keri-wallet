@@ -17,6 +17,7 @@ case "$*" in
   --version | --help) echo "sckw 1.2.3 (commit abcdef0)" ;;
   "balance --help") echo "--koios-url URL" ;;
   "pay --help") echo "--passphrase-fd FD" ;;
+  "kel --help") echo "--oobi URL" ;;
 esac
 PROGRAM
   # The same program, which says the right words and then fails.
@@ -62,3 +63,4 @@ echo "check-program: $program --version: ok"
 run "$banner" --help
 run --koios-url balance --help
 run --passphrase-fd pay --help
+run --oobi kel --help
