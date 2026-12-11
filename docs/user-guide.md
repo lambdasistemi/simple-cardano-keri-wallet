@@ -119,6 +119,12 @@ address, the network and the vault:
 }
 ```
 
+A paid Koios tier gives a token. Name the file that holds it with the key `koios-token-file` of that file, the variable
+`SINGULAR_KOIOS_TOKEN_FILE` or `--koios-token-file`, and every request to Koios carries it as `Authorization: Bearer`; `ckeri` and
+`singular` read the same key. The file holds the token alone, and white space around it is ignored. A relative path is taken from the
+folder you run from. A file that cannot be read, is empty, or holds more than one header value is refused by name before any request,
+and the token is never printed. Without the setting no token is sent.
+
 Any other key of that file is ignored, so the same file serves Singular and `ckeri`. A key that names a passphrase is refused: the
 passphrase is typed when asked, or read from a descriptor with `--passphrase-fd`, and is never an argument or a file setting.
 
@@ -145,8 +151,8 @@ the same address:
 | `stake-key`, `stake-script` | optional: a stake part for the wallet address                                                                                                                    |
 
 A missing setting is refused in one line that names the flag, the variable and the key that would give it. The settings of
-`singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_NETWORK_MAGIC`, `SINGULAR_VAULT`,
-`SINGULAR_CONFIG`), then the file; the wallet file is `--wallet` or `SCKW_WALLET`.
+`singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_KOIOS_TOKEN_FILE`, `SINGULAR_NETWORK_MAGIC`,
+`SINGULAR_VAULT`, `SINGULAR_CONFIG`), then the file; the wallet file is `--wallet` or `SCKW_WALLET`.
 
 ## Fund the address
 
@@ -361,6 +367,7 @@ show the wallet address, its outputs, whether the identity's checkpoint allows a
 
 Options:
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json
+  --koios-token-file FILE the file that holds the Koios API token, sent as a bearer token with every request; without it no token is sent; variable SINGULAR_KOIOS_TOKEN_FILE; key "koios-token-file" of singular.json
   --network-magic N       the network: 1 for preprod, 2 for preview, 764824073 for mainnet; variable SINGULAR_NETWORK_MAGIC; key "network-magic" of singular.json
   --config FILE           the Singular settings file; variable SINGULAR_CONFIG; default: singular.json in the folder the command runs from, if there is one
   --wallet FILE           the wallet settings file: identifier, state policy, seed, checkpoint credential, window; variable SCKW_WALLET; default: sckw.json in the folder the command runs from
@@ -389,6 +396,7 @@ Options:
   --passphrase-fd N       read the vault's passphrase, one line, from this open descriptor; without it the passphrase is typed at a prompt with the echo off
   --timeout SECONDS       how long to wait for the wallet app; default: 600
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json
+  --koios-token-file FILE the file that holds the Koios API token, sent as a bearer token with every request; without it no token is sent; variable SINGULAR_KOIOS_TOKEN_FILE; key "koios-token-file" of singular.json
   --network-magic N       the network: 1 for preprod, 2 for preview, 764824073 for mainnet; variable SINGULAR_NETWORK_MAGIC; key "network-magic" of singular.json
   --config FILE           the Singular settings file; variable SINGULAR_CONFIG; default: singular.json in the folder the command runs from, if there is one
   --wallet FILE           the wallet settings file: identifier, state policy, seed, checkpoint credential, window; variable SCKW_WALLET; default: sckw.json in the folder the command runs from

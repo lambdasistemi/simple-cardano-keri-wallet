@@ -14,19 +14,21 @@ export type ProviderResponse = { status: number; body: unknown };
 /** The only door to the chain: every read, evaluation and submission goes through one of these. */
 export type Transport = (request: ProviderRequest) => Promise<ProviderResponse>;
 
-/** A transport over HTTP to a Koios base address. */
+/** A transport over HTTP to a Koios base address; given a `token`, every request carries it as a bearer token. */
 export const httpTransport =
-  (base: string): Transport =>
+  (base: string, token?: string): Transport =>
   async ({ method, path, body, binary }) => {
     const url = base.replace(/\/+$/, "") + path;
-    const init: RequestInit = { method, headers: {} };
+    const headers: Record<string, string> = {};
+    if (token !== undefined) headers.authorization = `Bearer ${token}`;
+    const init: RequestInit = { method, headers };
     if (body !== undefined) {
       if (binary) {
         init.body = Buffer.from(String(body), "hex");
-        init.headers = { "content-type": "application/cbor" };
+        headers["content-type"] = "application/cbor";
       } else {
         init.body = JSON.stringify(body);
-        init.headers = { "content-type": "application/json" };
+        headers["content-type"] = "application/json";
       }
     }
     const response = await fetch(url, init);
@@ -39,6 +41,28 @@ export const httpTransport =
     }
     return { status: response.status, body: parsed };
   };
+
+/** The provider's answers with the token taken out, so that nothing sckw reports of them, whole or cut short, can carry it. */
+export const withoutToken = (
+  transport: Transport,
+  token?: string,
+): Transport => {
+  if (token === undefined) return transport;
+  const removed = "[token removed]";
+  const asJson = JSON.stringify(token).slice(1, -1);
+  const clean = (text: string): string =>
+    text.replaceAll(asJson, removed).replaceAll(token, removed);
+  return async (request) => {
+    const { status, body } = await transport(request);
+    return {
+      status,
+      body:
+        typeof body === "string"
+          ? clean(body)
+          : (JSON.parse(clean(JSON.stringify(body))) as unknown),
+    };
+  };
+};
 
 export type Recording = {
   version: 1;

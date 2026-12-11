@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { koios } from "../src/chain/koios.js";
-import { httpTransport, type Transport } from "../src/chain/transport.js";
+import { httpTransport, withoutToken } from "../src/chain/transport.js";
 import { replayServer, type Received } from "./support/replay-server.js";
 import {
   fixturePassphrase,
@@ -11,9 +11,6 @@ import {
   recording,
 } from "./support/world.js";
 import { folder, sckw, walletFile } from "./support/cli.js";
-
-/** The transport as the program builds it: with the token when there is one. */
-const transport = httpTransport as (base: string, token?: string) => Transport;
 
 /** A token made up for the tests. Its first four characters are found nowhere else in what the program prints. */
 const token = "ZQ7k-fake-koios-token-0123456789";
@@ -180,14 +177,14 @@ test("balance and pay list the setting, with its variable and its key, in their 
 test("pay reads the chain with the token on every request", async () => {
   const server = await replayServer(recording, { requireToken: token });
   try {
-    const dir = withToken(server.url, {
-      ...vaultSettings,
-      "koios-token-file": "koios.token",
-    });
-    const run = await sckw(payRequest, {
-      cwd: dir,
-      passphrase: fixturePassphrase,
-    });
+    const dir = withToken(server.url, vaultSettings);
+    const run = await sckw(
+      [...payRequest, "--koios-token-file", "koios.token"],
+      {
+        cwd: dir,
+        passphrase: fixturePassphrase,
+      },
+    );
     // the wallet cannot cover the amount: the refusal comes from the plan, which needed every read to answer
     assert.equal(run.status, 1, run.stderr);
     assert.doesNotMatch(run.stderr, /answered 401/);
@@ -269,7 +266,7 @@ const callAll = async (chain: ReturnType<typeof koios>): Promise<void> => {
 test("every operation of the chain — reads, evaluation, and the binary submission — sends the token when the transport has one", async () => {
   const server = await replayServer(recording, { requireToken: token });
   try {
-    await callAll(koios(transport(server.url, token)));
+    await callAll(koios(httpTransport(server.url, token)));
     assert.equal(server.received.length, operations.length);
     operations.forEach((operation, i) => {
       const request = server.received[i]!;
@@ -290,7 +287,7 @@ test("every operation of the chain — reads, evaluation, and the binary submiss
 test("the provider refuses what the transport sends without a token: the fake provider can say no", async () => {
   const server = await replayServer(recording, { requireToken: token });
   try {
-    const chain = koios(transport(server.url));
+    const chain = koios(httpTransport(server.url));
     for (const operation of operations)
       await assert.rejects(operation.call(chain), /answered 401/);
     assert.equal(server.received.length, operations.length);
@@ -562,4 +559,51 @@ test("the user guide lists the token setting: its flag, its variable and its key
   const prose = guide.replace(/```text\n[\s\S]*?\n```/g, "");
   assert.match(prose, /SINGULAR_KOIOS_TOKEN_FILE/);
   assert.match(prose, /koios-token-file/);
+});
+
+// The provider's text reaches the output by more than one road: the refusal of a failed request, the reason of a failed
+// evaluation (an answer with status 200) and the transaction id a submission answers with.
+
+const evaluationOf = async (url: string, withRemoval: boolean) => {
+  const sent = httpTransport(url, token);
+  return koios(withRemoval ? withoutToken(sent, token) : sent).evaluate(
+    "84a400",
+  );
+};
+
+test("the reason of a failed evaluation, which the provider answers with status 200, does not carry the token the provider quoted", async () => {
+  const server = await replayServer(recording, {
+    echo: { padding: 0, json: true, status: 200 },
+  });
+  try {
+    // the control: without the removal the reason does quote the token, so the check below can fail
+    const raw = await evaluationOf(server.url, false);
+    assert.equal(raw.ok, false);
+    assert.ok(
+      !raw.ok && raw.reason.includes(token),
+      "the provider did not quote the token",
+    );
+    const evaluation = await evaluationOf(server.url, true);
+    assert.equal(evaluation.ok, false);
+    assert.ok(!evaluation.ok);
+    assert.deepEqual(surfaced(evaluation.reason, token), []);
+  } finally {
+    await server.close();
+  }
+});
+
+test("the transaction id a submission answers with does not carry the token the provider quoted", async () => {
+  const server = await replayServer(recording, {
+    echo: { padding: 0, json: false, status: 200 },
+  });
+  try {
+    const raw = await koios(httpTransport(server.url, token)).submit("84a400");
+    assert.ok(raw.includes(token), "the provider did not quote the token");
+    const id = await koios(
+      withoutToken(httpTransport(server.url, token), token),
+    ).submit("84a400");
+    assert.deepEqual(surfaced(id, token), []);
+  } finally {
+    await server.close();
+  }
 });

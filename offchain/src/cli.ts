@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { koios } from "./chain/koios.js";
-import { httpGet, httpTransport } from "./chain/transport.js";
+import { httpGet, httpTransport, withoutToken } from "./chain/transport.js";
 import { formatBalance, readBalance } from "./balance.js";
 import {
   commandHelp,
@@ -61,7 +61,12 @@ const run = async (args: string[]): Promise<void> => {
             await readPassphrase(parsed.values.get("--passphrase-fd")),
           )
         : undefined;
-    const chain = koios(httpTransport(settings.koiosUrl));
+    const chain = koios(
+      withoutToken(
+        httpTransport(settings.koiosUrl, settings.koiosToken),
+        settings.koiosToken,
+      ),
+    );
     if (command === "balance") {
       process.stdout.write(
         formatBalance(await readBalance({ chain, wallet: settings.wallet })),

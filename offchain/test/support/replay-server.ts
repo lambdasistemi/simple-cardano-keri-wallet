@@ -18,11 +18,11 @@ export type ServerOptions = {
   /** Refuse with 401, before anything else, every request that does not carry exactly `Authorization: Bearer <token>`. */
   requireToken?: string;
   /**
-   * Answer every request that carries an `Authorization` header with status 500 and an answer that quotes that header, as
+   * Answer every request that carries an `Authorization` header with status 500 (or `status`) and an answer that quotes that header, as
    * a provider that echoes what it was sent. `padding` characters come before the quotation, so that a report cut at a
    * fixed length can fall inside the token.
    */
-  echo?: { padding: number; json: boolean };
+  echo?: { padding: number; json: boolean; status?: number };
 };
 
 /** An HTTP server that answers like a Koios provider from a recording, and keeps what it was asked. */
@@ -68,7 +68,7 @@ export const replayServer = async (
       if (options.echo && authorization !== undefined) {
         echoed += 1;
         const quotation = `${"x".repeat(options.echo.padding)}${authorization}`;
-        res.statusCode = 500;
+        res.statusCode = options.echo.status ?? 500;
         res.setHeader("content-type", "application/json");
         res.end(
           options.echo.json
