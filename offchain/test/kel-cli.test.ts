@@ -10,6 +10,7 @@ import {
   recorded,
   same,
   serve,
+  standInLink,
 } from "./support/oobi.js";
 
 const path = (id: string) => `/oobi/${id}/agent/${identifiers.delegatedAgent}`;
@@ -253,4 +254,97 @@ test("the file written is all-or-nothing: an existing file at --out is replaced 
   } finally {
     await server.close();
   }
+});
+
+for (const status of [201, 203, 206]) {
+  test(`sckw kel refuses fetch-failed on a status that is ${status}: only 200 is an answer`, () =>
+    refusal("fetch-failed", (o) => `${o}${path(identifiers.agent)}`, {
+      [path(identifiers.agent)]: {
+        status,
+        bytes: recorded("agent-oobi.cesr"),
+      },
+    }));
+}
+
+/** The program as a user runs it with no --oobi: the link opened by the program's own wiring, the wallet app a stand-in. */
+const throughWalletApp = async (
+  wallet: (origin: string) => Record<string, unknown>,
+  routes: Record<string, { status: number; bytes: Uint8Array }>,
+  existing?: string,
+) => {
+  const seen: string[] = [];
+  const server = await serve(routes, seen);
+  try {
+    const cwd = folder(existing === undefined ? {} : { "kel.cesr": existing });
+    const link = standInLink(wallet(server.origin));
+    const run = await sckw(["kel", "--out", "kel.cesr"], { cwd, ...link });
+    return { run, cwd, seen };
+  } finally {
+    await server.close();
+  }
+};
+
+test("sckw kel with no --oobi shows the link, takes the OOBI URL from the wallet app, and writes the file ckeri accepted", async () => {
+  const { run, cwd, seen } = await throughWalletApp(
+    (o) => ({ id: identifiers.agent, oobi: `${o}${path(identifiers.agent)}` }),
+    {
+      [path(identifiers.agent)]: {
+        status: 200,
+        bytes: recorded("agent-oobi.cesr"),
+      },
+    },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stderr, "");
+  assert.ok(run.stdout.includes("standin-link-address"), run.stdout);
+  assert.equal(
+    lines(run.stdout).filter((l) => l.startsWith("wrote ")).length,
+    1,
+  );
+  assert.deepEqual(seen, [`GET ${path(identifiers.agent)}`]);
+  assert.ok(
+    same(
+      new Uint8Array(readFileSync(join(cwd, "kel.cesr"))),
+      recorded(`${identifiers.agent}-kel.cesr`),
+    ),
+  );
+});
+
+test("sckw kel with no --oobi refuses no-oobi-url when the wallet app gives none: nothing fetched, the file at --out as it was", async () => {
+  const { run, cwd, seen } = await throughWalletApp(
+    () => ({ id: identifiers.agent }),
+    {},
+    "the file that was here",
+  );
+  assert.equal(run.status, 1, run.stderr);
+  assert.equal(lines(run.stderr).length, 1, run.stderr);
+  assert.match(run.stderr, /^sckw kel: no-oobi-url: /);
+  assert.deepEqual(seen, []);
+  assert.equal(
+    readFileSync(join(cwd, "kel.cesr"), "utf8"),
+    "the file that was here",
+  );
+  assert.deepEqual(readdirSync(cwd), ["kel.cesr"]);
+});
+
+test("sckw kel with no --oobi refuses identifier-mismatch when the wallet app is not the identity its URL names: nothing fetched, the file at --out as it was", async () => {
+  const { run, cwd, seen } = await throughWalletApp(
+    (o) => ({ id: identifiers.group, oobi: `${o}${path(identifiers.agent)}` }),
+    {
+      [path(identifiers.agent)]: {
+        status: 200,
+        bytes: recorded("agent-oobi.cesr"),
+      },
+    },
+    "the file that was here",
+  );
+  assert.equal(run.status, 1, run.stderr);
+  assert.equal(lines(run.stderr).length, 1, run.stderr);
+  assert.match(run.stderr, /^sckw kel: identifier-mismatch: /);
+  assert.deepEqual(seen, []);
+  assert.equal(
+    readFileSync(join(cwd, "kel.cesr"), "utf8"),
+    "the file that was here",
+  );
+  assert.deepEqual(readdirSync(cwd), ["kel.cesr"]);
 });

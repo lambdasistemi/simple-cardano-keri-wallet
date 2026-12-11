@@ -41,6 +41,8 @@ export const sckw = async (
     passphrase?: string;
     /** Give the passphrase on a pipe whose writer stays open after the line, as a parent that waits for the program does. */
     writerStaysOpen?: boolean;
+    /** Arguments for node itself, before the program's: a module to preload, say. */
+    nodeArgs?: string[];
   } = { cwd: "." },
 ): Promise<Run> => {
   const stdio: ("ignore" | "pipe" | number)[] = ["ignore", "pipe", "pipe"];
@@ -53,16 +55,20 @@ export const sckw = async (
     descriptor = openSync(file, "r");
     stdio.push(descriptor);
   }
-  const child = spawn(process.execPath, [cli, ...args], {
-    cwd: options.cwd,
-    stdio,
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: options.cwd,
-      SCKW_BLUEPRINT: process.env.SCKW_BLUEPRINT ?? "",
-      ...options.env,
+  const child = spawn(
+    process.execPath,
+    [...(options.nodeArgs ?? []), cli, ...args],
+    {
+      cwd: options.cwd,
+      stdio,
+      env: {
+        PATH: process.env.PATH ?? "",
+        HOME: options.cwd,
+        SCKW_BLUEPRINT: process.env.SCKW_BLUEPRINT ?? "",
+        ...options.env,
+      },
     },
-  });
+  );
   let stdout = "";
   let stderr = "";
   child.stdout!.setEncoding("utf8").on("data", (d: string) => (stdout += d));

@@ -27,3 +27,13 @@ cut from the answer named beside it by a one-off script.
 | `EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y-rot1-kel.cesr` | `agent-oobi-sn1.cesr`              | `df0683c51f135d756766101d556e9e3ef31e717d4bc41dba71f28411d93cb10e` |
 | `EBE1qufNz9jSMWfxwOBcA8i9VIbEsaZp6kSybwEEpedU-kel.cesr`      | `group-wit-oobi.cesr`              | `2bf6fb40d02cf16c44bd5d24ea70b1b98add59fa6864aeb7760ed92b2c431c43` |
 | `EBE1qufNz9jSMWfxwOBcA8i9VIbEsaZp6kSybwEEpedU-rot1-kel.cesr` | `group-wit-oobi-sn1.cesr`          | `64bc1ba335d3ee81d7d94fdb18978931d856ab1b2ff5155a9f10b0e4c5e41f8c` |
+
+## What a witness gives
+
+`EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y-kel-from-witness.cesr` is the first message of `wit-5642.cesr` with its attachment group, 1272 bytes. It holds the same event and
+the same signatures as the file cut from the KERIA answer; the two differ only in the first-seen time inside the last attachment, which
+each producer stamps itself. The uncut witness answer was refused by `ckeri`; this cut was never one of the files it took on preprod.
+
+| File | Cut from | sha256 |
+| --- | --- | --- |
+| `EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y-kel-from-witness.cesr` | `wit-5642.cesr` | `3ad2df7be1073f42cbfa0faa543a3f429fd78e82c2d9214e4889fdc4d00be2a6` |

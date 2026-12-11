@@ -272,3 +272,74 @@ test("a wallet app that never connects is refused when the time is up, and the l
   );
   assert.deepEqual(closed, ["closed"]);
 });
+
+/** A disk that fills up: it takes the first half of what it is given, at the path it is given, then fails. */
+const fullDisk =
+  (written: string[] = []) =>
+  (file: string, bytes: Uint8Array) => {
+    written.push(file);
+    writeFileSync(file, bytes.subarray(0, Math.floor(bytes.length / 2)));
+    throw new Error("ENOSPC: no space left on device");
+  };
+
+test("a failure while writing is a refusal, and the file that was at --out is as it was, with no partial file left", async () => {
+  const { dir, out } = scratch();
+  writeFileSync(out, "the file that was here");
+  const written: string[] = [];
+  await assert.rejects(
+    runKel(
+      options(out, {
+        oobi: oobiUrl(identifiers.agent),
+        fetch: answering(recorded("agent-oobi.cesr")),
+        writeFile: fullDisk(written),
+      }),
+    ),
+    (error: unknown) =>
+      error instanceof Refusal &&
+      !(error instanceof KelRefusal) &&
+      error.message.includes(out) &&
+      !error.message.includes("\n"),
+  );
+  assert.ok(written.length > 0, "the failing disk was never written to");
+  assert.equal(readFileSync(out, "utf8"), "the file that was here");
+  assert.deepEqual(readdirSync(dir), ["kel.cesr"]);
+});
+
+test("a failure while writing with nothing at --out leaves nothing", async () => {
+  const { dir, out } = scratch();
+  await assert.rejects(
+    runKel(
+      options(out, {
+        oobi: oobiUrl(identifiers.agent),
+        fetch: answering(recorded("agent-oobi.cesr")),
+        writeFile: fullDisk(),
+      }),
+    ),
+    Refusal,
+  );
+  assert.deepEqual(readdirSync(dir), []);
+});
+
+test("a writer that works gives the whole file at --out, and no other file stays", async () => {
+  const { dir, out } = scratch();
+  writeFileSync(out, "x".repeat(100_000));
+  const written: Uint8Array[] = [];
+  await runKel(
+    options(out, {
+      oobi: oobiUrl(identifiers.agent),
+      fetch: answering(recorded("agent-oobi.cesr")),
+      writeFile: (file, bytes) => {
+        written.push(bytes);
+        writeFileSync(file, bytes);
+      },
+    }),
+  );
+  assert.equal(written.length, 1);
+  assert.ok(
+    same(
+      new Uint8Array(readFileSync(out)),
+      recorded(`${identifiers.agent}-kel.cesr`),
+    ),
+  );
+  assert.deepEqual(readdirSync(dir), ["kel.cesr"]);
+});

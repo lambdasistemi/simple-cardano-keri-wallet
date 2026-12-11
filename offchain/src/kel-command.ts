@@ -8,6 +8,8 @@ export type KelCommand = {
   timeoutSeconds: number;
   report?: (line: string) => void;
   showQr?: (text: string) => Promise<string>;
+  /** Writes a file, whole or not; the default is the file system's. */
+  writeFile?: (file: string, bytes: Uint8Array) => void;
 };
 
 export const runKel = async (_command: KelCommand): Promise<void> => {

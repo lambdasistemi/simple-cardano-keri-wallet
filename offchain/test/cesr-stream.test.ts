@@ -111,7 +111,14 @@ test("framing follows the sizes: a body that holds text that looks like a messag
   const messages = frameStream(stream);
   assert.equal(messages.length, 2);
   assertTiles(messages, stream);
-  assert.ok(new TextDecoder().decode(messages[0]!.body).includes(trap));
+  assert.equal(
+    (
+      JSON.parse(new TextDecoder().decode(messages[0]!.body)) as {
+        a: { note: string };
+      }
+    ).a.note,
+    trap,
+  );
 });
 
 test("the size is in bytes: a body with multi-byte text is framed whole", () => {

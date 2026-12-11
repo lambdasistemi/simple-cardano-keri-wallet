@@ -43,7 +43,7 @@ export const cases = [
   {
     answer: "wit-5642.cesr",
     identifier: identifiers.agent,
-    accepted: `${identifiers.agent}-kel.cesr`,
+    accepted: `${identifiers.agent}-kel-from-witness.cesr`,
   },
   {
     answer: "agent-oobi-sn1.cesr",
@@ -182,3 +182,12 @@ export const closedPort = async (): Promise<number> => {
   await new Promise<void>((done) => server.close(() => done()));
   return port;
 };
+
+/** What a test gives the program under test as the preloaded stand-in for the CIP-45 link and its wallet app. */
+export const standInLink = (wallet: Record<string, unknown>) => ({
+  nodeArgs: [
+    "--import",
+    new URL("./standin-register.js", import.meta.url).href,
+  ],
+  env: { SCKW_STANDIN_WALLET: JSON.stringify(wallet) },
+});
