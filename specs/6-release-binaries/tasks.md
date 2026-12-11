@@ -21,5 +21,5 @@
 
 ## Dry run and release (after the merge: a dispatch needs the artifact workflows on main)
 
-- [ ] dry-run: `v0.2.0-rc.1` through the whole pipeline, leftovers cleaned
-- [ ] release-verified: the 0.2.0 assets downloaded, checked and run on each target
+- [x] dry-run: `v0.2.0-rc.1` through the whole pipeline, leftovers cleaned
+- [x] release-verified: the 0.2.0 assets downloaded, checked and run on each target
