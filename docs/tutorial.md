@@ -1,0 +1,412 @@
+# Tutorial: from a Veridian identity to spending funds locked to it
+
+## Who this is for
+
+You hold a KERI identity in the Veridian wallet app. A registry already exists on Cardano's preprod test network, and you want your
+identity in it: test ADA locked to your identity, which only a signature of your identity's current key can move, and which keeps
+working after you rotate that key.
+
+This page takes you there with three programs, one step after the other. At the end you have a confirmed payment approved in
+Veridian, a rotated key recorded on chain, and a second payment approved with the new key. Each step says what you see when it works,
+what can go wrong with the exact message, and what to do.
+
+The programs and what each is for:
+
+| Program    | What it does here                                                                                               |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `sckw`     | reads your identity's key event log from Veridian, shows the wallet's funds, pays from them after your approval |
+| `ckeri`    | stages the registry's writes (registering your identity, recording a rotation) and reads the checkpoint back    |
+| `singular` | creates the vault that holds the Cardano key paying fees, signs what `ckeri` staged, and sends it               |
+
+## The versions this page was run with
+
+The page was run once on preprod with these programs. `--version` printed these lines:
+
+```text
+ckeri 0.6.0
+singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
+sckw 0.1.0 (commit 823f25f)
+```
+
+A hosted check builds those three programs and fails when this page names a command or a flag they do not have. Everything here is
+for test networks only: `ckeri` prints `ckeri: not for mainnet` on every command, also on commands that succeed, and nothing is
+wrong when you see it.
+
+## The journey
+
+```mermaid
+flowchart LR
+    A["1. Tools and settings<br/>programs, vault, singular.json"] -->|"programs and settings ready"| B["2. Event log<br/>sckw kel, with Veridian"]
+    B -->|"kel.cesr"| C["3. Register<br/>ckeri stages, singular signs and sends"]
+    C -->|"request booked"| D["4. Fold<br/>ckeri registry fold, ckeri checkpoint"]
+    D -->|"identity on chain"| E["5. Lock and spend<br/>fund, sckw balance, sckw pay"]
+    E -->|"first payment confirmed"| F["6. Rotate<br/>Veridian, sckw kel, ckeri registry advance"]
+    F -->|"new key recorded"| G["7. Pay with the new key<br/>sckw pay"]
+```
+
+## What you need
+
+| You need                                    | Why                                                                                                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Nix with flakes, on Linux, with a terminal  | it fetches the programs; the first run builds for several minutes                                         |
+| The Veridian wallet app, with your identity | it shows you each payment and signs it; its cloud agent must be reachable from the computer you type on   |
+| About 200 test ADA at your vault's address  | the vault pays fees and the registration deposit, and stands as collateral; the faucet of step 1 sends it |
+| About 20 test ADA for the wallet's address  | the funds you lock and spend in step 5                                                                    |
+
+Two things cost real attention. The deposit of a registered identity stays in the identity's checkpoint: the tools describe no way
+for you to take it back, so register an identity you want registered. And a registration has a clock: the request must be folded
+within the registry's process time, six minutes, after it is booked; step 4 says when.
+
+## 1. Tools and settings
+
+### Get the programs
+
+Make a folder for everything of this page, and get `sckw` from its repository. The registry tools, `ckeri` and `singular`, come from
+the shell that the `ckeri` release publishes for them; `sckw` is carried into that shell by name.
+
+```sh
+mkdir keri-tutorial
+cd keri-tutorial
+export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet#sckw)/bin/sckw
+nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
+```
+
+Everything below is typed in that shell, in that folder. The shell clears your environment and keeps only `HOME` and `TERM`, so give
+the shell a name for `sckw` and check that all three programs answer:
+
+```sh
+sckw() { "$SCKW" "$@"; }
+ckeri --version
+singular --version
+sckw --version
+```
+
+**You see** the three lines of the versions above, and no others.
+
+| If you see                                    | What to do                                                                                                         |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `command not found` for `ckeri` or `singular` | you are not inside the shell, or it printed a line starting `demo shell:`: leave it with `exit` and enter it again |
+| `sckw: command not found` or an empty path    | the `export SCKW=` line failed: run it again outside the shell and read its error                                  |
+| a different version line                      | the page was run with the lines above; a newer program may name commands this page does not                        |
+
+### Create your vault
+
+The vault is a file holding the Cardano key that pays fees and deposits and stands as collateral. It is locked by a passphrase you
+choose and type at a prompt that shows nothing.
+
+```sh
+singular wallet create --vault alice.vault --network-magic 1
+```
+
+**You see** `New vault passphrase:` and `Confirm vault passphrase:`, then one line, your vault's address, beginning `addr_test1`.
+Copy it, and keep it for the commands that follow:
+
+```sh
+ADDRESS=<the address the command printed>
+```
+
+| If you see                                 | What to do                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------- |
+| a refusal naming `alice.vault` as existing | the file is already there and untouched: choose another name, or use that vault |
+| the two passphrases differ                 | type them again; nothing was written                                            |
+
+### Fund it from the faucet
+
+Open the Cardano test networks faucet at `https://docs.cardano.org/cardano-testnets/tools/faucet/`, choose **Preprod**, paste the
+address, and ask for test ADA. Ask for at least 200. The faucet states its own limits on its page. Nothing in this step is typed
+into the terminal.
+
+### Write the settings
+
+`singular.json` names the network, the provider that reads the chain, and the registry. The registry of this page is named by its
+state token: the policy of the token the registry keeps its state in, a dot, and the token's name.
+
+```sh
+demo-settings --state-token 7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f.7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e
+cat singular.json
+```
+
+**You see** what was written:
+
+```text
+{
+  "koios-url": "https://preprod.koios.rest/api/v1",
+  "network-magic": 1,
+  "state-token": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f.7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e"
+}
+```
+
+Koios is the service the commands read the chain through; the address above needs no token. Every later `ckeri` command and
+`singular submit` reads this file, so the chain and the registry are typed once.
+
+Make sure the registry answers, before anything is spent. This reads the checkpoint of an identity that is already registered in it:
+
+```sh
+ckeri checkpoint --aid EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
+```
+
+**You see** `ckeri: not for mainnet` and then that identity's checkpoint, ending with
+`links: complete`. That is the proof that the registry exists and that the tools read it.
+
+| If you see                      | What to do                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page            |
+| `registry-predates-attestation` | the shell is not the one of the `v0.6.0` release: enter it again with the line of this step |
+| a Koios error or a timeout      | the provider is down or slow: run the command again in a minute                             |
+
+## 2. Your identity's key event log
+
+`ckeri registry register` takes the file with the key events of your identity. Veridian has no export for it: what it shares is an
+address (an OOBI), and the answer at that address mixes your identity's events with its agent's. `sckw kel` fetches the answer once
+and keeps only your identity's own events, byte for byte, with their signatures.
+
+```sh
+sckw kel --out kel.cesr
+```
+
+**You see** a QR code in the terminal, a line `link for the wallet app:` and a line `waiting up to 600 seconds for the wallet app
+to connect and give its OOBI`. In Veridian, scan the QR code (or paste the link where the app asks for it), accept the connection and
+choose the identity. Then the terminal prints one line:
+
+```text
+wrote kel.cesr: the key event log of <your identifier>
+```
+
+Copy the identifier, the 44 characters beginning with `E`:
+
+```sh
+AID=<the identifier the command printed>
+```
+
+| If you see                                         | What to do                                                                                                   |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `the wallet app did not answer within 600 seconds` | nothing connected: run the command again and scan sooner                                                     |
+| `fetch-failed`, with the address                   | this computer cannot reach your identity's cloud agent at that address: reach it, then run the command again |
+| `identifier-mismatch`                              | the app is on another identity than its address names: choose your identity in the app                       |
+| `no-oobi-url`                                      | the app gave no address for the identity: update the app                                                     |
+| `no-inception`, `delegated` or `out-of-sequence`   | the answer is not a plain key event log of one identifier: this tutorial needs an ordinary identity          |
+| `unframeable-stream at offset N`                   | the answer was cut short: run the command again                                                              |
+| `cannot write kel.cesr`                            | the file is already there: remove it or choose another name; nothing is overwritten                          |
+
+## 3. Register
+
+Registering is a booking: a request that locks your deposit at the registry, which someone then folds into the registry's state.
+`ckeri` stages the booking, and `singular` signs it with your vault and sends it. Staging signs and spends nothing.
+
+```sh
+ckeri registry register --wallet-address "$ADDRESS" --bundle register-bundle.json --kli-export kel.cesr
+```
+
+**You see** `ckeri: not for mainnet` and a JSON document whose `outcome` is `waiting-for-signatures`. The command exits with status
+19: that is expected here, not a failure. In `expected` it names the booking:
+
+- `booking-output`, the booking's reference, a transaction id, `#` and a number: copy it;
+- `deadline-ms`, the instant the booking's deadline passes, in milliseconds since 1 January 1970.
+
+```sh
+BOOKING=<the booking-output the command printed>
+```
+
+| If you see                                                               | What to do                                                                                   |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `already registered in this registry: the active token of … stands at …` | this identity is registered: there is nothing to book; go to step 5                          |
+| `kli-export-invalid: … joint-witness: …`                                 | the log lacks the witnesses' receipts; ask the app's cloud agent for a log with its receipts |
+| `deposit-below-floor: …`                                                 | only if you passed `--deposit`: leave it out, the default is the floor                       |
+| `cannot read the vault`, no funds, or a Koios error                      | the vault has no funds yet, or the provider failed: see step 1                               |
+
+Now sign what was staged and send it. The vault asks for its passphrase:
+
+```sh
+singular wallet sign register-bundle.json --vault alice.vault --out register-witnesses
+singular submit register-bundle.json --witnesses register-witnesses --receipt register-receipt.json
+```
+
+**You see** a line `signed …, deadline …, among 1 signer addresses` for each of the two transactions of a booking, and then a JSON
+receipt whose `outcome` is `success`. Two transactions are sent, each waited for before the next.
+
+| If you see                                      | What to do                                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `the tip has expired` (before anything is sent) | the bundle's time window passed: stage it again, with the `ckeri registry register` command above                   |
+| a refusal naming the vault's address            | the vault is not the one whose address you staged for: use that vault                                               |
+| exit status 15, `partial`                       | something was sent and the run stopped: run `singular submit` again with the same arguments; it sends only the rest |
+
+## 4. Fold, and read the checkpoint
+
+The booking is folded into the registry by anyone with a wallet; you fold your own. Koios lists a new request up to about two
+minutes after it is booked, so wait, and fold before the deadline of the booking: the registry gives six minutes from the booking.
+
+```sh
+sleep 120
+ckeri registry fold --pending "$BOOKING" --wallet-address "$ADDRESS" --bundle fold-bundle.json
+```
+
+**You see** `waiting-for-signatures` again, exit status 19, and `folded` naming your booking's output.
+
+```sh
+singular wallet sign fold-bundle.json --vault alice.vault --out fold-witnesses
+singular submit fold-bundle.json --witnesses fold-witnesses --receipt fold-receipt.json
+```
+
+**You see** a receipt with `outcome` `success`. Then read your identity back from the chain:
+
+```sh
+ckeri checkpoint --aid "$AID"
+```
+
+**You see** the identifier, its `current-key`, the `checkpoint-output`, and, last, `links: complete`. `links: complete` is what says the
+chain of evidence from your booking to the checkpoint is whole.
+
+| If you see                                                                                | What to do                                                                                                               |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `there is nothing to fold yet: Koios lists a new request up to about two minutes after …` | wait a minute and run the fold command again                                                                             |
+| `KeyAlreadyRegistered`                                                                    | the identity is registered already; the booking can never be folded; go to step 5                                        |
+| a refusal about the deadline, or a fold evaluated and refused                             | the six minutes passed: the booking is not folded; start again from step 3                                               |
+| `checkpoint: none (no output holds the active token of this identifier)`                  | not folded yet, or the provider has not indexed it: wait a minute and read again                                         |
+| `links: not linked`, with `failed-link:`                                                  | the provider does not show a transaction of the chain of evidence yet: read again; do not treat the identity as verified |
+
+## 5. Lock funds to your identity, and spend them
+
+### The wallet's settings
+
+The wallet address is computed from your identity and the registry. Its settings go in `sckw.json`: your identifier, the registry's
+state policy, the output the registry's creation consumed (its seed), the script hash of the checkpoint validator, and how long a
+checkpoint must have lived before a payment may rely on it. The registry of this page publishes the three values that are its own:
+
+```sh
+cat > sckw.json <<EOF
+{
+  "identifier": "$AID",
+  "state-policy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+  "seed": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77#1",
+  "checkpoint-credential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+  "window-milliseconds": 300000
+}
+EOF
+```
+
+### See the funds
+
+```sh
+sckw balance
+```
+
+**You see** the wallet address first, then the funds it holds and the state of your identity's checkpoint:
+
+```text
+wallet address: addr_test1w…
+outputs:
+  (none)
+checkpoint: usable (current key D…)
+chain tip: slot … (…)
+```
+
+The checkpoint line must say `usable` before a payment can go through. Send test ADA to the wallet address with the faucet, as in
+step 1, and run the command again until the output is listed.
+
+| If you see                                                                          | What to do                                                                   |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `no wallet settings`, `no chain address` or `no network`                            | `sckw.json` or `singular.json` is not in this folder, or lacks the key named |
+| `the live holder of the identity's representative asset sits at another credential` | the `checkpoint-credential` of `sckw.json` is not the registry's: correct it |
+| `checkpoint: too young until …`                                                     | the checkpoint is younger than the wallet's window of five minutes: wait     |
+| `checkpoint: no checkpoint`                                                         | step 4 is not complete for this identity                                     |
+
+### Pay
+
+Pay five test ADA to your vault's address. The vault pays the fee and stands as collateral, so it asks for its passphrase.
+
+```sh
+sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+```
+
+**You see** the text of the payment, field by field, and a QR code with a link for the wallet app. When the wallet holds several
+plain outputs, `sckw pay` first merges them into one and waits until the merge is confirmed. In Veridian, scan the QR code, check
+that the payment on the screen is the one you asked for, approve it, and type the app's PIN. The program checks the signature against
+the checkpoint's current key and only then builds, sends and waits. It ends with:
+
+```text
+transaction id: <64 hexadecimal characters>
+explorer: https://preprod.cexplorer.io/tx/<the same id>
+```
+
+| If you see                                                       | What to do                                                                                                                                                   |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `the wallet can pay at most N lovelace now`                      | only plain ADA outputs are spent: pay less                                                                                                                   |
+| `the change would be below the minimum`                          | pay exactly the total, or leave at least the minimum                                                                                                         |
+| `the wallet app did not sign within N seconds`                   | run the command again, or raise `--timeout`                                                                                                                  |
+| `the signature does not verify under the identity's current key` | the app signed with a key the chain does not hold: see step 6, where this is the point                                                                       |
+| `the outcome of the merge or payment … is unknown`               | approve again only when `sckw balance` still lists the output the earlier text named and its chain tip is later than the time printed beside the transaction |
+
+## 6. Rotate your key
+
+### In Veridian
+
+Rotate the identity's keys in the app. The app signs a rotation, its cloud agent has the witnesses confirm it, and from then on
+the app signs with the new key. The chain still holds the old one.
+
+### See why the wallet refuses
+
+A payment now is refused, because the app's current key is not the key the chain holds. Run `sckw pay` again and approve it in the
+app:
+
+```sh
+sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+```
+
+**You see** the same QR code, the approval in the app, and then one line and no transaction:
+
+```text
+sckw: the signature does not verify under the identity's current key
+```
+
+The line names the first characters of the key the checkpoint holds. Nothing was built or sent. An app cannot sign with a key it
+has rotated away, so a signature by the old key after the chain has advanced cannot be produced from the app; the refusal of a
+signature by another key is recorded against the real script in [the recorded refusals](evidence/preprod-refusals.json).
+
+### Record the rotation on chain
+
+Fetch the identity's key event log again; it now holds the inception and the rotation:
+
+```sh
+sckw kel --out kel-rotated.cesr
+```
+
+Scan with the app, as in step 2. Then stage the rotation, sign it, send it, and read the checkpoint:
+
+```sh
+ckeri registry advance --aid "$AID" --rotation-export kel-rotated.cesr --wallet-address "$ADDRESS" --bundle advance-bundle.json
+singular wallet sign advance-bundle.json --vault alice.vault --out advance-witnesses
+singular submit advance-bundle.json --witnesses advance-witnesses --receipt advance-receipt.json
+ckeri checkpoint --aid "$AID"
+```
+
+**You see** `waiting-for-signatures` and exit status 19 from the first command, a `success` receipt from the last, and a checkpoint
+whose `checkpoint-output` is not the earlier one, whose `current-key` is the new key, and which ends with `links: complete`.
+
+| If you see                                             | What to do                                                                                                               |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| a refusal naming the witnesses' signatures or receipts | the rotation lacks the outgoing witnesses' confirmation: wait for the app to finish the rotation and fetch the log again |
+| a refusal naming no later rotation                     | the log is the old one: run `sckw kel` again after the app shows the rotation done                                       |
+| `no registry history` or a Koios error                 | the provider must serve the checkpoint's transaction: run the command again in a minute                                  |
+
+## 7. Pay with the new key
+
+The checkpoint is younger than the wallet's window again: wait five minutes after the advance, read the balance, and pay.
+
+```sh
+sckw balance
+sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
+```
+
+**You see** `checkpoint: usable (current key …)` naming the new key, where step 5 named the old one; then the approval in the app,
+and a confirmed transaction. The same wallet address holds the funds throughout: only the key that may move them changed.
+
+| If you see                      | What to do                                                     |
+| ------------------------------- | -------------------------------------------------------------- |
+| `checkpoint: too young until …` | wait for the time named                                        |
+| the refusal of step 6 again     | the advance is not on chain yet: read `ckeri checkpoint` again |
+
+## What this page did not do
+
+It did not deploy a registry: registries are made by their operators, and this page starts from one. It did not take the deposit
+back: no tool does. Your vault still holds what is left of the faucet's test ADA, and the wallet address what is left of your
+funds.

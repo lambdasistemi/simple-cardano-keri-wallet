@@ -23,6 +23,7 @@ theme:
 nav:
   - Home: index.md
   - What the wallet does: what-the-wallet-does.md
+  - Tutorial: tutorial.md
   - User guide: user-guide.md
   - Layouts:
       - Wallet address: wallet-address-layout.md

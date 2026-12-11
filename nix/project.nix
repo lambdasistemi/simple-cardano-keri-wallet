@@ -2,6 +2,7 @@
   pkgs,
   self,
   cardano-keri,
+  cardano-keri-release,
 }:
 let
   inherit (pkgs) lib;
@@ -208,6 +209,10 @@ let
     meta.mainProgram = "sckw";
   };
 
+  # ckeri and singular as the release's demo shell carries them: the shell is a development shell, whose one package is the folder of the programs.
+  releaseShell = cardano-keri-release.devShells.${pkgs.stdenv.hostPlatform.system}.demo;
+  releasePrograms = builtins.head releaseShell.nativeBuildInputs;
+
   # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
   # The blueprint is built from this package's layouts, so it cannot be inside it.
   sckw =
@@ -377,6 +382,27 @@ let
         sckw pay --help | grep -q -- '--passphrase-fd'
         sckw kel --help | grep -q -- '--oobi'
         echo "sckw ${version} (commit ${commit}): the overview and the help of each command answer"
+      '';
+    };
+
+    # The tutorial page names only commands and flags that the built programs of its stated versions have, and no registry deployment command.
+    # The same check proves, on copies of the page, that it refuses an invented flag, an invented command and a deployment command.
+    tutorial-check = {
+      runtimeInputs = [
+        pkgs.coreutils
+        pkgs.gawk
+        pkgs.gnugrep
+        pkgs.gnused
+      ];
+      text = ''
+        committed=${
+          source [
+            ../docs/tutorial.md
+            ../tools/check-tutorial.sh
+          ]
+        }
+        bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
+          ${lib.getExe sckw} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular
       '';
     };
 

@@ -11,6 +11,9 @@
       url = "github:lambdasistemi/cardano-keri/v0.6.0";
       flake = false;
     };
+
+    # The programs the tutorial page runs: ckeri and singular as the release publishes them, in the shell of its demo. The same release as above.
+    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain";
   };
 
   outputs =
@@ -18,11 +21,19 @@
       self,
       nixpkgs,
       cardano-keri,
+      cardano-keri-release,
     }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
-      project = import ./nix/project.nix { inherit pkgs self cardano-keri; };
+      project = import ./nix/project.nix {
+        inherit
+          pkgs
+          self
+          cardano-keri
+          cardano-keri-release
+          ;
+      };
     in
     {
       packages.${system} = project.packages // {
