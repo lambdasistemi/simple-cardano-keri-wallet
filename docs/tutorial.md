@@ -213,7 +213,8 @@ EOF
 
 The file holds the token alone, and white space around it is ignored. A path that is not absolute is taken from the folder you run
 from. A file that cannot be read, or whose content is not a token, is refused by name before any request, and no command prints the
-token. Without the key no token is sent. The commands of `sckw` accept the same setting as a flag, `--koios-token-file`.
+token. Without the key no token is sent. `sckw balance` and `sckw pay` also accept the setting as a flag, `--koios-token-file`; `sckw kel` reads no provider and has no such flag (it
+refuses it, exit status 2).
 
 ## 2. Your identity's key event log
 
@@ -342,6 +343,30 @@ chain of evidence from your booking to the checkpoint is whole.
 | a refusal about the deadline, or a fold evaluated and refused                                                          | the six minutes passed: the booking is not folded; give its deposit back as below, then start again from step 3                 |
 | `checkpoint: none (no output holds the active token of this identifier)`                                               | not folded yet, or the provider has not indexed it: wait a minute and read again                                                |
 | `links: not linked`, with `failed-link:`                                                                               | the provider does not show a transaction of the chain of evidence yet: read again; do not treat the identity as verified        |
+
+### If you start again with a new identity
+
+If the app's state is lost, the identity is lost (see "Three things cost real attention"): its registration stays on chain and you
+start again from step 2 with a new identity in the app. The folder still holds the files of the earlier booking, and `ckeri` creates
+a bundle file only when none exists, so booking again is refused until they are removed:
+
+```text
+reason: the bundle file register-bundle.json already exists: name a new file, the bundle is created exclusively
+```
+
+```sh
+rm -r register-bundle.json register-witnesses
+```
+
+After the booking is sent and folded, the fold is refused the same way if the earlier identity's fold files are there (step 4 shows
+the row); remove them:
+
+```sh
+rm -r fold-bundle.json fold-witnesses
+```
+
+`sckw kel --out kel.cesr` replaces the earlier `kel.cesr` by itself. The wallet's settings, `sckw.json`, are written again with the new
+identifier, and the wallet address, which depends on it, is a new one.
 
 ### If the booking's deadline passes before the fold
 
@@ -480,7 +505,7 @@ app:
 sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 ```
 
-**You see** the same QR code, the approval in the app, and then one line and no transaction. The line names the first characters of
+**You see** a new QR code and a new link (each request makes its own), the approval in the app, and then one line and no transaction. The line names the first characters of
 the key the checkpoint holds, which is the old key; it ends by saying that no payment was built or sent:
 
 ```text
@@ -502,13 +527,21 @@ Scan with the app, as in step 2. Then stage the rotation, sign it, send it, and 
 
 ```sh
 ckeri registry advance --aid "$AID" --rotation-export kel-rotated.cesr --wallet-address "$ADDRESS" --bundle advance-bundle.json
+cat ~/.local/state/singular/receipts/registry-advance-*.json
 singular wallet sign advance-bundle.json --vault alice.vault --out advance-witnesses
 singular submit advance-bundle.json --witnesses advance-witnesses --receipt advance-receipt.json
 ckeri checkpoint --aid "$AID"
 ```
 
-**You see** `waiting-for-signatures` and exit status 19 from the first command, a `success` receipt from the last, and a checkpoint
-whose `checkpoint-output` is not the earlier one, whose `current-key` is the new key, and which ends with `links: complete`.
+**You see**, from each command:
+
+| Command                  | What it prints                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ckeri registry advance` | the staging lines, `registry advance waiting-for-signatures` and a `receipt:` line, with exit status 19                                        |
+| `cat` of the receipts    | what the rotation will be: `advance-transaction`, the old `checkpoint-spent` and the new `checkpoint-output`                                   |
+| `singular wallet sign`   | the path of the witness file and a `signed …` line                                                                                             |
+| `singular submit`        | `submit success`, the `bundleHash` and a `receipt:` line; the receipt itself is in `advance-receipt.json`                                      |
+| `ckeri checkpoint`       | the checkpoint: a `checkpoint-output` that is not the earlier one, an `advance-transaction`, the new `current-key`, and last `links: complete` |
 
 | If you see                                             | What to do                                                                                                               |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
