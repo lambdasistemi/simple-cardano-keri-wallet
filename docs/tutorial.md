@@ -35,7 +35,7 @@ when you see it.
 ## The journey
 
 ```mermaid
-flowchart LR
+flowchart TB
     A["1. Tools and settings<br/>programs, vault, singular.json"] -->|"programs and settings ready"| B["2. Event log<br/>sckw kel, with Veridian"]
     B -->|"kel.cesr"| C["3. Register<br/>ckeri stages, singular signs and sends"]
     C -->|"request booked"| D["4. Fold<br/>ckeri registry fold, ckeri checkpoint"]
