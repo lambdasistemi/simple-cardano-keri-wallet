@@ -57,6 +57,14 @@ jobs:
         run: |
           .github/scripts/release-mode --self-test
           .github/scripts/check-program --self-test
+          # the pre-release bundle takes its tag as data and refuses any other shape
+          for tag in 'v0.1.0-rc.1"' 'v0.1.0' ''; do
+            if SCKW_RELEASE_TAG="$tag" nix eval --impure --raw .#packages.aarch64-darwin.darwin-pre-release-artifacts.passthru.releaseUrl > /dev/null 2>&1; then
+              echo "the pre-release bundle accepted the tag [$tag]" >&2
+              exit 1
+            fi
+          done
+          SCKW_RELEASE_TAG=v0.1.0-rc.1 nix eval --impure --raw .#packages.aarch64-darwin.darwin-pre-release-artifacts.passthru.releaseUrl
       - name: Decide the mode
         id: mode
         env:
@@ -67,18 +75,18 @@ jobs:
         env:
           MODE: ${{ steps.mode.outputs.mode }}
           TAG: ${{ steps.mode.outputs.tag }}
+          FORMULA: ${{ steps.mode.outputs.formula }}
         run: |
           case "$MODE" in
             release) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-release-artifacts ;;
             pre-release)
-              # The formula of a pre-release names the assets of the pre-release of its own tag.
-              nix build --quiet --impure --out-link "$RUNNER_TEMP/bundle" \
-                --expr "(builtins.getFlake \"git+file://$PWD\").lib.darwinPreReleaseArtifacts \"$TAG\""
+              # The formula of a pre-release names the assets of the pre-release of its own tag, which the build reads as data.
+              SCKW_RELEASE_TAG="$TAG" nix build --quiet --impure --out-link "$RUNNER_TEMP/bundle" .#darwin-pre-release-artifacts
               ;;
             *) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-dev-homebrew-artifacts ;;
           esac
           mkdir bundle
-          cp -L "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.tar.gz "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.SHA256SUMS "$RUNNER_TEMP/bundle/${{ steps.mode.outputs.formula }}.rb" bundle/
+          cp -L "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.tar.gz "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.SHA256SUMS "$RUNNER_TEMP/bundle/$FORMULA.rb" bundle/
           ls -l bundle
       - name: The checksums verify the tarball
         run: cd bundle && shasum -a 256 --check ./sckw-*-aarch64-darwin.SHA256SUMS

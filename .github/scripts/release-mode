@@ -22,6 +22,10 @@ if [ "${1:-}" = --self-test ]; then
     git commit --quiet -m tagged
     git tag v0.1.0
     git tag v0.1.0-rc.1
+    # tags of the wrong shape, on the same commit: each is refused for its shape, not for being absent
+    for odd in 'v0.1.0-rc.1"' 'v0.1.0-rc.1x' 'v0.1.0-rc.1$(id)' 'v0.1.0x' 'v01.1.0' 'v0.1.0-rc.1-extra' 'v0.1.0-rc.01'; do
+      git tag "$odd"
+    done
     echo more > more
     git add more
     git commit --quiet -m later
@@ -59,6 +63,9 @@ if [ "${1:-}" = --self-test ]; then
   expect pull_request "" formula sckw-dev
   refused workflow_dispatch v0.1.1 "a tag that does not exist"
   refused workflow_dispatch v0.1.0-rc.2 "a pre-release tag that does not exist"
+  for odd in 'v0.1.0-rc.1"' 'v0.1.0-rc.1x' 'v0.1.0-rc.1$(id)' 'v0.1.0x' 'v01.1.0' 'v0.1.0-rc.' 'v0.1.0-rc.1-extra' 'v0.1.0-rc.01' $'v0.1.0-rc.1\n'; do
+    refused workflow_dispatch "$odd" "the tag $odd, whose shape is not v<X.Y.Z> or v<X.Y.Z>-rc.<N>"
+  done
   # on another commit, whatever its package version
   git checkout --quiet --detach origin/HEAD
   refused workflow_dispatch v0.1.0 "a release started on a commit that is not the tag's"
@@ -79,14 +86,16 @@ case "$event" in
     mode=pull-request
     ;;
   workflow_dispatch)
-    case "$tag" in
-      v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]*) mode=pre-release ;;
-      v[0-9]*.[0-9]*.[0-9]*) mode=release ;;
-      *)
-        echo "the tag '$tag' is neither v<X.Y.Z> nor v<X.Y.Z>-rc.<N>" >&2
-        exit 1
-        ;;
-    esac
+    # The whole tag must have one of the two shapes: what follows it is used by the steps after this one.
+    number='(0|[1-9][0-9]*)'
+    if [[ $tag =~ ^v$number\.$number\.$number-rc\.$number$ ]]; then
+      mode=pre-release
+    elif [[ $tag =~ ^v$number\.$number\.$number$ ]]; then
+      mode=release
+    else
+      echo "the tag '$tag' is neither v<X.Y.Z> nor v<X.Y.Z>-rc.<N>" >&2
+      exit 1
+    fi
     ;;
   *)
     echo "a release workflow does not run on the event '$event'" >&2

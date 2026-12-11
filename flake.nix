@@ -66,6 +66,18 @@
           package = project.packages.sckw;
         };
 
+      # The tag a pre-release is published under, read as data from the environment of an impure build and accepted only
+      # in full shape: its formula names the assets of that release.
+      preReleaseTag =
+        let
+          tag = builtins.getEnv "SCKW_RELEASE_TAG";
+          number = "(0|[1-9][0-9]*)";
+        in
+        if builtins.match "v${number}\\.${number}\\.${number}-rc\\.${number}" tag != null then
+          tag
+        else
+          throw "build darwin-pre-release-artifacts with --impure and SCKW_RELEASE_TAG set to a tag v<X.Y.Z>-rc.<N>";
+
       darwinProject = projectOf darwin;
       darwinRelease =
         args:
@@ -109,6 +121,10 @@
         default = darwinProject.packages.sckw;
         darwin-release-artifacts = darwinRelease { };
         darwin-dev-homebrew-artifacts = darwinRelease { development = true; };
+        darwin-pre-release-artifacts = darwinRelease {
+          development = true;
+          releaseTag = preReleaseTag;
+        };
       };
     };
 }
