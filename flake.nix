@@ -95,6 +95,15 @@
 
       # The program and its release bundles for Apple Silicon, built by the hosted macOS workflow. None of the Linux
       # checks is mirrored here.
+      # The development bundle of a pre-release, made for the tag it is published under: its formula names the assets of
+      # that release.
+      lib.darwinPreReleaseArtifacts =
+        releaseTag:
+        darwinRelease {
+          development = true;
+          inherit releaseTag;
+        };
+
       packages.${darwin} = {
         inherit (darwinProject.packages) sckw;
         default = darwinProject.packages.sckw;

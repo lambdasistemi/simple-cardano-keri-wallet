@@ -9,7 +9,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/linux-release.yml"
-      - ".github/scripts/release-mode"
+      - ".github/scripts/**"
       - "flake.nix"
       - "flake.lock"
       - "nix/**"
@@ -115,16 +115,12 @@ jobs:
       TAG: ${{ needs.build.outputs.tag }}
       MODE: ${{ needs.build.outputs.mode }}
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
           name: linux-artifacts
           path: artifacts
       - name: Attach the artifacts to the release
-        run: |
-          # release-please made the release of a release; a pre-release is made here, and a pre-release it stays.
-          flags=()
-          [ "$MODE" != pre-release ] || flags=(--prerelease)
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
-            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "sckw $TAG" --notes "sckw $TAG" "${flags[@]}" \
-            || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber artifacts/*
+        env:
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/publish-assets artifacts/*

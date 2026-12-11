@@ -1,17 +1,17 @@
 name: Darwin Release
 
-# Builds the macOS tarball and the Homebrew formula of the program, proves them with Homebrew on a machine without Nix,
-# and publishes them. A pull request builds and tests and publishes nothing. A publication is a dispatch with the tag of
-# the release: the release planner makes it when release-please creates a release or a person pushes a pre-release tag.
-# A release updates the formula sckw of the tap; a pre-release updates sckw-dev and never sckw.
+# Builds the macOS tarball and the Homebrew formula of the program, installs them through Homebrew on a machine without
+# Nix, and only then publishes them. A pull request builds and tests and publishes nothing. A publication is a dispatch
+# with the tag of the release: the release planner makes it when release-please creates a release or a person pushes a
+# pre-release tag. A release updates the formula sckw of the tap; a pre-release updates sckw-dev and never sckw, and its
+# formula names the assets of the pre-release of that tag.
 
 on:
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/darwin-release.yml"
-      - ".github/scripts/release-mode"
-      - ".github/scripts/brew-install-test"
+      - ".github/scripts/**"
       - "flake.nix"
       - "flake.lock"
       - "nix/**"
@@ -31,15 +31,13 @@ concurrency:
 
 jobs:
   build:
-    name: Build and publish
+    name: Build and smoke
     runs-on: macos-15
-    permissions:
-      contents: write
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
+      tag: ${{ steps.mode.outputs.tag }}
       banner: ${{ steps.mode.outputs.banner }}
-      formula: ${{ steps.formula.outputs.name }}
-      artifact_name: ${{ steps.bundle.outputs.artifact-name }}
+      formula: ${{ steps.mode.outputs.formula }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -65,69 +63,41 @@ jobs:
           EVENT: ${{ github.event_name }}
           TAG: ${{ inputs.tag }}
         run: .github/scripts/release-mode
-      - name: The formula this mode may update
-        id: formula
+      - name: Build the tarball, the formula and the checksums
         env:
           MODE: ${{ steps.mode.outputs.mode }}
-        run: |
-          formula=sckw-dev
-          [ "$MODE" != release ] || formula=sckw
-          echo "name=$formula" >> "$GITHUB_OUTPUT"
-      - name: Mint a token for the tap
-        id: tap-token
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/create-github-app-token@v1
-        with:
-          app-id: ${{ vars.CI_APP_ID }}
-          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
-          owner: lambdasistemi
-          repositories: homebrew-tap
-      - name: Build, test and publish the macOS artifacts
-        id: bundle
-        uses: paolino/dev-assets/darwin-homebrew-release@03598aca12f569acb7c21556806b16887272634b
-        with:
-          mode: ${{ steps.mode.outputs.mode == 'release' && 'release' || 'dev-homebrew' }}
-          tag: ${{ steps.mode.outputs.tag }}
-          publish: ${{ steps.mode.outputs.mode == 'release' && 'yes' || 'no' }}
-          update-tap: "yes"
-          release-package: darwin-release-artifacts
-          dev-package: darwin-dev-homebrew-artifacts
-          release-formula: sckw.rb
-          dev-formula: sckw-dev.rb
-          release-artifact-name: darwin-release-bundle
-          dev-artifact-name: darwin-dev-homebrew-artifacts
-          tarball-pattern: sckw-*-aarch64-darwin.tar.gz
-          installed-commands: sckw
-          cleanup-formulae: sckw sckw-dev
-          tap-name: lambdasistemi/tap
-          tap-repository: lambdasistemi/homebrew-tap
-          github-token: ${{ github.token }}
-          tap-token: ${{ steps.tap-token.outputs.token }}
-          release-title: sckw ${{ steps.mode.outputs.tag }}
-          dev-release-title: sckw development build
-          tarball-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
-          brew-smoke-script: .github/scripts/check-program sckw "${{ steps.mode.outputs.banner }}"
-      - name: The checksums verify the tarball
-        env:
-          ARTIFACTS: ${{ steps.bundle.outputs.artifact-path }}
-        run: cd "$ARTIFACTS" && shasum -a 256 --check ./sckw-*-aarch64-darwin.SHA256SUMS
-      - name: Attach the tarball and its checksums to the release
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.mode.outputs.tag }}
-          MODE: ${{ steps.mode.outputs.mode }}
-          ARTIFACTS: ${{ steps.bundle.outputs.artifact-path }}
         run: |
-          # release-please made the release of a release; a pre-release is made here, and a pre-release it stays.
-          flags=()
-          [ "$MODE" != pre-release ] || flags=(--prerelease)
-          gh release view "$TAG" > /dev/null 2>&1 \
-            || gh release create "$TAG" --verify-tag --title "sckw $TAG" --notes "sckw $TAG" "${flags[@]}" \
-            || gh release view "$TAG" > /dev/null
-          gh release upload "$TAG" --clobber "$ARTIFACTS"/sckw-*-aarch64-darwin.tar.gz "$ARTIFACTS"/sckw-*-aarch64-darwin.SHA256SUMS
+          case "$MODE" in
+            release) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-release-artifacts ;;
+            pre-release)
+              # The formula of a pre-release names the assets of the pre-release of its own tag.
+              nix build --quiet --impure --out-link "$RUNNER_TEMP/bundle" \
+                --expr "(builtins.getFlake \"git+file://$PWD\").lib.darwinPreReleaseArtifacts \"$TAG\""
+              ;;
+            *) nix build --quiet --out-link "$RUNNER_TEMP/bundle" .#darwin-dev-homebrew-artifacts ;;
+          esac
+          mkdir bundle
+          cp -L "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.tar.gz "$RUNNER_TEMP"/bundle/sckw-*-aarch64-darwin.SHA256SUMS "$RUNNER_TEMP/bundle/${{ steps.mode.outputs.formula }}.rb" bundle/
+          ls -l bundle
+      - name: The checksums verify the tarball
+        run: cd bundle && shasum -a 256 --check ./sckw-*-aarch64-darwin.SHA256SUMS
+      - name: Run the program of the tarball
+        env:
+          BANNER: ${{ steps.mode.outputs.banner }}
+        run: |
+          mkdir unpacked
+          tar -xzf bundle/sckw-*-aarch64-darwin.tar.gz -C unpacked
+          .github/scripts/check-program unpacked/*/bin/sckw "$BANNER"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: darwin-artifacts
+          path: bundle/*
+          if-no-files-found: error
+          retention-days: 14
 
-  # A runner of GitHub has no Nix: Homebrew installs the formula and the program runs.
+  # A runner of GitHub has no Nix: Homebrew installs the formula that is to be published, with its address changed to the
+  # tarball that is to be published, and the program runs. Nothing is public before this has passed.
   install:
     name: Install through Homebrew without Nix
     needs: build
@@ -136,15 +106,59 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build.outputs.artifact_name }}
+          name: darwin-artifacts
           path: bundle
       - name: Install and run
         env:
           FORMULA: ${{ needs.build.outputs.formula }}
           BANNER: ${{ needs.build.outputs.banner }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
-            TARBALL="$(ls "$PWD"/bundle/sckw-*-aarch64-darwin.tar.gz)" FILE="$PWD/bundle/$FORMULA.rb" .github/scripts/brew-install-test
-          else
-            .github/scripts/brew-install-test
-          fi
+          TARBALL="$(ls "$PWD"/bundle/sckw-*-aarch64-darwin.tar.gz)" FILE="$PWD/bundle/$FORMULA.rb" .github/scripts/brew-install-test
+
+  publish:
+    name: Publish
+    needs: [build, install]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.build.outputs.tag }}
+      MODE: ${{ needs.build.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: darwin-artifacts
+          path: bundle
+      - name: Mint a token for the tap
+        id: tap-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: lambdasistemi
+          repositories: homebrew-tap
+      - name: Attach the tarball and its checksums to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: .github/scripts/publish-assets bundle/sckw-*-aarch64-darwin.tar.gz bundle/sckw-*-aarch64-darwin.SHA256SUMS
+      - name: Update the formula in the tap
+        env:
+          FORMULA: bundle/${{ needs.build.outputs.formula }}.rb
+          TAP_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: .github/scripts/update-tap
+
+  # What was published, installed from the tap as a user does.
+  tap-install:
+    name: Install from the tap
+    needs: [build, publish]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install and run
+        env:
+          FORMULA: ${{ needs.build.outputs.formula }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: .github/scripts/brew-install-test

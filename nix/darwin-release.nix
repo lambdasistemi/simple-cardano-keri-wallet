@@ -11,6 +11,9 @@
   blueprint,
   # false: the release of `version`; true: a development build of the same version, for the `sckw-dev` formula.
   development ? false,
+  # The release whose assets the formula names. A development build that is not published names none, and the
+  # pre-release is built with the tag it is published under.
+  releaseTag ? "v${version}-dev",
 }:
 let
   inherit (pkgs) lib;
@@ -117,7 +120,7 @@ let
       '';
     }
     // lib.optionalAttrs development {
-      releaseTag = "dev-homebrew";
+      inherit releaseTag;
       formulaName = "sckw-dev";
       formulaClass = "SckwDev";
       formulaExtraLines = "\n  conflicts_with \"sckw\", because: \"both install the command sckw\"";
