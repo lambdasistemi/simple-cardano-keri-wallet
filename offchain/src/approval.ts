@@ -5,7 +5,7 @@ import { Refusal } from "./refusal.js";
 /** The part of the wallet app's API that signs for a KERI identifier. */
 export type WalletApi = {
   experimental: {
-    getKeriIdentifier(): Promise<{ id: string }>;
+    getKeriIdentifier(): Promise<{ id: string; oobi?: string }>;
     signKeri(identifier: string, payload: string): Promise<string>;
   };
 };

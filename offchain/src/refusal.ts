@@ -7,3 +7,22 @@ export class Refusal extends Error {
 export class UsageError extends Error {
   readonly status = 2;
 }
+
+/** Why `sckw kel` stops; each reason is one line for the person, and the program writes nothing at `--out`. */
+export type KelReason =
+  | "no-inception"
+  | "delegated"
+  | "out-of-sequence"
+  | "unframeable-stream"
+  | "fetch-failed"
+  | "no-oobi-url"
+  | "identifier-mismatch";
+
+export class KelRefusal extends Refusal {
+  constructor(
+    readonly reason: KelReason,
+    detail: string,
+  ) {
+    super(`${reason}: ${detail}`);
+  }
+}
