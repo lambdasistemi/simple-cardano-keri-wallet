@@ -29,8 +29,8 @@ sckw 0.1.0 (commit 01ed88c)
 ```
 
 A hosted check builds those three programs and fails when this page names a command or a flag they do not have. Everything here is
-for test networks only: `ckeri` prints `ckeri: not for mainnet` on every command, also on commands that succeed, and nothing is
-wrong when you see it.
+for test networks only: the registry commands of `ckeri` print `ckeri: not for mainnet` first, also when they succeed, and nothing is wrong
+when you see it.
 
 ## The journey
 
@@ -100,7 +100,7 @@ singular --version
 sckw --version
 ```
 
-**You see** the three lines of the versions above, and no others.
+**You see** the three lines of the versions above, and no others. Your prompt has changed, to show the shell you are in.
 
 | If you see                                    | What to do                                                                                                         |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -155,7 +155,8 @@ cat singular.json
 }
 ```
 
-Koios is the service the commands read the chain through; the address above needs no token. Every later `ckeri` command and
+Koios is the service the commands read the chain through; the address above needs no token, but a busy provider limits the requests of one
+address, and the section "When Koios says too many requests" below says what to do then. Every later `ckeri` command and
 `singular submit` reads this file, so the chain and the registry are typed once.
 
 Make sure the registry answers, before anything is spent. This reads the checkpoint of an identity that is already registered in it:
@@ -164,14 +165,49 @@ Make sure the registry answers, before anything is spent. This reads the checkpo
 ckeri checkpoint --aid EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
 ```
 
-**You see** `ckeri: not for mainnet` and then that identity's checkpoint, ending with
+**You see** that identity's checkpoint: its identifier, its `current-key`, the transactions that made it, and last
 `links: complete`. That is the proof that the registry exists and that the tools read it.
 
-| If you see                      | What to do                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------------------------- |
-| `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page            |
-| `registry-predates-attestation` | the shell is not the one of the `v0.6.0` release: enter it again with the line of this step |
-| a Koios error or a timeout      | the provider is down or slow: run the command again in a minute                             |
+| If you see                      | What to do                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page                                                             |
+| `registry-predates-attestation` | the shell is not the one of the `v0.6.0` release: enter it again with the line of this step                                                  |
+| a Koios error or a timeout      | the provider is down or slow: run the command again in a minute; if it says too many requests, see "When Koios says too many requests" below |
+
+### When Koios says too many requests
+
+The provider limits how many requests one address may make, and every command of this page reads the chain through it. When the limit
+is reached, the commands refuse with a line that ends in `RateLimited Nothing`, for example:
+
+```text
+ckeri: registry fold stopped, the provider could not be read: BackendReadFailure "ClientFailure {failureCall = CallAddressUtxos, failureAttempts = 5, failureReason = RateLimited Nothing}"
+nothing was submitted; nothing was spent
+```
+
+or, from some reads, an uncaught exception whose last line is `user error (the provider could not be read: BackendReadFailure … RateLimited Nothing)`.
+`sckw` says it in its own words:
+
+```text
+sckw balance: the chain provider answered 429 to /asset_utxos: Exceeded Tier Limit, count was 5063
+```
+
+And the provider itself answers `429` with `Too many requests`. Nothing was sent. Wait a few minutes and run the command again; a
+step with a clock (the fold, step 4) says what the wait costs. If the refusal stays, get a token from the provider (koios.rest), save it
+in a file that only you can read, and name that file in `singular.json`, which `ckeri` and `singular` read:
+
+```sh
+KOIOS_TOKEN_FILE=<the path of the file that holds your Koios token>
+cat > singular.json <<EOF
+{
+  "koios-url": "https://preprod.koios.rest/api/v1",
+  "network-magic": 1,
+  "state-token": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f.7aa55c8565dd61073a04a50a773985193289e3f05909439328560e7acb92d60e",
+  "koios-token-file": "$KOIOS_TOKEN_FILE"
+}
+EOF
+```
+
+`sckw` reads no token in this version: while the limit lasts, its commands (steps 5 to 7) wait for it to clear. The token file is never printed by any command.
 
 ## 2. Your identity's key event log
 
@@ -184,8 +220,9 @@ sckw kel --out kel.cesr
 ```
 
 **You see** a QR code in the terminal, a line `link for the wallet app:` and a line `waiting up to 600 seconds for the wallet app
-to connect and give its OOBI`. In Veridian, scan the QR code (or paste the link where the app asks for it), accept the connection and
-choose the identity. Then the terminal prints one line:
+to connect and give its OOBI`. In Veridian, open the home screen's **Cardano connect** tile, tap **Connect using Cardano** (on a later visit the Connections screen lists the earlier connection, and the way in is the **+** at its top right), and scan the QR code (a browser
+without a camera offers **Paste contents**, where the link goes instead). The app asks `Would you like to establish a CIP-45
+Connection?`: tap **Accept**. The app gives the identity it holds and the address of its key event log, and the terminal prints one line:
 
 ```text
 wrote kel.cesr: the key event log of <your identifier>
@@ -216,8 +253,16 @@ Registering is a booking: a request that locks your deposit at the registry, whi
 ckeri registry register --wallet-address "$ADDRESS" --bundle register-bundle.json --kli-export kel.cesr
 ```
 
-**You see** `ckeri: not for mainnet` and a JSON document whose `outcome` is `waiting-for-signatures`. The command exits with status
-19: that is expected here, not a failure. In `expected` it names the booking:
+**You see** `ckeri: not for mainnet`, a line for each step it staged, `registry register waiting-for-signatures` and a last line
+`receipt:` naming a file. The command exits with status 19 (`echo $?` shows it): that is expected here, not a failure. The receipt
+holds what the booking will be. Its file name carries the time, so if several are printed the last is the newest:
+
+```sh
+cat ~/.local/state/singular/receipts/registry-register-*.json
+```
+
+In `expected` it names the booking, and how long the staged transactions stay valid (`time-left-ms`, about nine minutes: sign and send
+before then):
 
 - `booking-output`, the booking's reference, a transaction id, `#` and a number: copy it;
 - `deadline-ms`, the instant the booking's deadline passes, in milliseconds since 1 January 1970.
@@ -240,14 +285,17 @@ singular wallet sign register-bundle.json --vault alice.vault --out register-wit
 singular submit register-bundle.json --witnesses register-witnesses --receipt register-receipt.json
 ```
 
-**You see** a line `signed …, deadline …, among 1 signer addresses` for each of the two transactions of a booking, and then a JSON
-receipt whose `outcome` is `success`. Two transactions are sent, each waited for before the next.
+**You see** the vault asking `Vault passphrase:`, then for each of the two transactions of a booking the path of its witness file and a
+line `signed …, deadline …, among 1 signer addresses`. Then `singular submit` sends the two transactions, each waited for before the next,
+which takes one to two minutes, and prints `submit success`, the `bundleHash` and a `receipt:` line naming the file that holds the whole
+receipt, whose `outcome` is `success`.
 
-| If you see                                      | What to do                                                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `the tip has expired` (before anything is sent) | the bundle's time window passed: stage it again, with the `ckeri registry register` command above                   |
-| a refusal naming the vault's address            | the vault is not the one whose address you staged for: use that vault                                               |
-| exit status 15, `partial`                       | something was sent and the run stopped: run `singular submit` again with the same arguments; it sends only the rest |
+| If you see                                                                                                    | What to do                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `the tip has expired`, or `expired, rebuild` in the receipt                                                   | the bundle's time window passed: remove its files with `rm -r register-bundle.json register-witnesses`, then stage it again with the `ckeri registry register` command above and sign again |
+| `the witness carrying the public key … verifies against no transaction of the bundle` (nothing was submitted) | the folder `register-witnesses` still holds witnesses of an older bundle: remove it with `rm -r register-witnesses`, sign again and send                                                    |
+| a refusal naming the vault's address                                                                          | the vault is not the one whose address you staged for: use that vault                                                                                                                       |
+| exit status 15, `partial`                                                                                     | something was sent and the run stopped: run `singular submit` again with the same arguments; it sends only the rest                                                                         |
 
 ## 4. Fold, and read the checkpoint
 
@@ -259,7 +307,12 @@ sleep 120
 ckeri registry fold --pending "$BOOKING" --wallet-address "$ADDRESS" --bundle fold-bundle.json
 ```
 
-**You see** `waiting-for-signatures` again, exit status 19, and `folded` naming your booking's output.
+**You see** `waiting-for-signatures` again, exit status 19, and a `receipt:` line. Read it as above, with `registry-fold-*.json`: its
+`folded` names your booking's output.
+
+```sh
+cat ~/.local/state/singular/receipts/registry-fold-*.json
+```
 
 ```sh
 singular wallet sign fold-bundle.json --vault alice.vault --out fold-witnesses
@@ -279,9 +332,28 @@ chain of evidence from your booking to the checkpoint is whole.
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `there is nothing to fold yet: Koios lists a new request up to about two minutes after …` | wait a minute and run the fold command again                                                                             |
 | `KeyAlreadyRegistered`                                                                    | the identity is registered already; the booking can never be folded; go to step 5                                        |
-| a refusal about the deadline, or a fold evaluated and refused                             | the six minutes passed: the booking is not folded; start again from step 3                                               |
+| a refusal about the deadline, or a fold evaluated and refused                             | the six minutes passed: the booking is not folded; give its deposit back as below, then start again from step 3          |
 | `checkpoint: none (no output holds the active token of this identifier)`                  | not folded yet, or the provider has not indexed it: wait a minute and read again                                         |
 | `links: not linked`, with `failed-link:`                                                  | the provider does not show a transaction of the chain of evidence yet: read again; do not treat the identity as verified |
+
+### If the booking's deadline passes before the fold
+
+A booking that is not folded in time stays at the registry with your deposit in it. After its deadline anyone may return it, and the
+deposit goes back to the address the booking named, the vault's, less the tip the returner keeps. The booking is the `BOOKING` of
+step 3:
+
+```sh
+ckeri registry return --request "$BOOKING" --wallet-address "$ADDRESS" --bundle return-bundle.json
+singular wallet sign return-bundle.json --vault alice.vault --out return-witnesses
+singular submit return-bundle.json --witnesses return-witnesses --receipt return-receipt.json
+```
+
+**You see** the same three outputs as for any staged write: `waiting-for-signatures` with exit status 19, the signing, and
+`submit success`. Before the deadline the command refuses and spends nothing:
+
+| If you see                                          | What to do                                                                          |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `deadline-not-reached: the request's deadline is …` | the booking is not yet returnable: wait for the instant the line names, then repeat |
 
 ## 5. Lock funds to your identity, and spend them
 
