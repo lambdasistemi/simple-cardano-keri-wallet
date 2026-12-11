@@ -25,7 +25,7 @@ The page was run once on preprod with these programs. `--version` printed these 
 ```text
 ckeri 0.6.0
 singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
-sckw 0.1.0 (commit 01ed88c)
+sckw 0.2.0 (commit ea53f07)
 ```
 
 A hosted check builds those three programs and fails when this page names a command or a flag they do not have. Everything here is
@@ -80,13 +80,13 @@ nix --version
 
 ### Get the programs
 
-Make a folder for everything of this page, and get `sckw` at the exact commit the page states. The registry tools, `ckeri` and
+Make a folder for everything of this page, and get `sckw` at the release the page states. The registry tools, `ckeri` and
 `singular`, come from the shell that the `ckeri` release publishes for them; `sckw` is carried into that shell by name.
 
 ```sh
 mkdir keri-tutorial
 cd keri-tutorial
-export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet/01ed88c0af6090efcfb3e6425c62c939347b5be3#sckw)/bin/sckw
+export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0#sckw)/bin/sckw
 nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
 ```
 
@@ -191,15 +191,10 @@ ckeri: Uncaught exception ghc-internal:GHC.Internal.IO.Exception.IOException:
 user error (the provider could not be read: BackendReadFailure "ClientFailure {failureCall = CallAssetInfo, failureAttempts = 5, failureReason = RateLimited Nothing}")
 ```
 
-`sckw` says it in its own words:
-
-```text
-sckw balance: the chain provider answered 429 to /asset_utxos: Exceeded Tier Limit, count was 5063
-```
-
 And the provider itself answers `429` with `Too many requests`. Nothing was sent. Wait a few minutes and run the command again; a
 step with a clock (the fold, step 4) says what the wait costs. If the refusal stays, get a token from the provider (koios.rest), save it
-in a file that only you can read, and name that file in `singular.json`, which `ckeri` and `singular` read:
+in a file that only you can read, and name that file in `singular.json`. `ckeri`, `singular` and `sckw` all read that key and send the
+token with every request to the provider:
 
 ```sh
 KOIOS_TOKEN_FILE=<the path of the file that holds your Koios token>
@@ -213,7 +208,9 @@ cat > singular.json <<EOF
 EOF
 ```
 
-`sckw` reads no token in this version: while the limit lasts, its commands (steps 5 to 7) wait for it to clear. The token file is never printed by any command.
+The file holds the token alone, and white space around it is ignored. A path that is not absolute is taken from the folder you run
+from. A file that cannot be read, or whose content is not a token, is refused by name before any request, and no command prints the
+token. Without the key no token is sent. The commands of `sckw` accept the same setting as a flag, `--koios-token-file`.
 
 ## 2. Your identity's key event log
 

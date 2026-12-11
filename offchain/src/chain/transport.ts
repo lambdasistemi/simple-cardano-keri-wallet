@@ -14,19 +14,21 @@ export type ProviderResponse = { status: number; body: unknown };
 /** The only door to the chain: every read, evaluation and submission goes through one of these. */
 export type Transport = (request: ProviderRequest) => Promise<ProviderResponse>;
 
-/** A transport over HTTP to a Koios base address. */
+/** A transport over HTTP to a Koios base address; given a `token`, every request carries it as a bearer token. */
 export const httpTransport =
-  (base: string): Transport =>
+  (base: string, token?: string): Transport =>
   async ({ method, path, body, binary }) => {
     const url = base.replace(/\/+$/, "") + path;
-    const init: RequestInit = { method, headers: {} };
+    const headers: Record<string, string> = {};
+    if (token !== undefined) headers.authorization = `Bearer ${token}`;
+    const init: RequestInit = { method, headers };
     if (body !== undefined) {
       if (binary) {
         init.body = Buffer.from(String(body), "hex");
-        init.headers = { "content-type": "application/cbor" };
+        headers["content-type"] = "application/cbor";
       } else {
         init.body = JSON.stringify(body);
-        init.headers = { "content-type": "application/json" };
+        headers["content-type"] = "application/json";
       }
     }
     const response = await fetch(url, init);

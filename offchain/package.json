@@ -1,6 +1,6 @@
 {
   "name": "simple-cardano-keri-wallet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The simple Cardano KERI wallet command line",
   "type": "module",
   "bin": {

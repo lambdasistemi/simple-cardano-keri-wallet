@@ -32,18 +32,79 @@ sequenceDiagram
 
 | You need              | Why                                                                                                                            |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Nix with flakes       | the program and the compiled script are one package: `nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw`            |
+| The program           | a Mac with Apple Silicon or a Linux machine on x86_64, and no other software: see [Install](#install)                          |
 | A Singular vault      | its key pays the fee and stands as collateral; the same vault Singular writes, opened with the same passphrase                 |
 | A registered identity | the identifier, the registry's state policy and seed, and the checkpoint validator's script hash, all of which `ckeri` reports |
 | A Koios address       | `https://preprod.koios.rest/api/v1` for preprod                                                                                |
 
 ## Install
 
+`sckw` needs no Nix. Pick what matches your machine.
+
+### macOS on Apple Silicon
+
+```sh
+brew install lambdasistemi/tap/sckw
+sckw --version
+```
+
+The command taps `lambdasistemi/tap` and installs `sckw` from it; Homebrew trusts that formula, and only that one, because you
+named it in full. Homebrew downloads the tarball of the release, checks its sum, and links `sckw` into its `bin` folder. The
+program carries its own Node runtime and the compiled script. `brew upgrade sckw` brings a later release.
+
+### Linux on x86_64
+
+Download one of the three files from the [releases page](https://github.com/lambdasistemi/simple-cardano-keri-wallet/releases/latest);
+`VERSION` is the number of the release, for example `0.2.0`.
+
+| File                                 | For                          | Install                                            |
+| ------------------------------------ | ---------------------------- | -------------------------------------------------- |
+| `sckw-VERSION-x86_64-linux.deb`      | Debian, Ubuntu and their kin | `sudo apt install ./sckw-VERSION-x86_64-linux.deb` |
+| `sckw-VERSION-x86_64-linux.rpm`      | Fedora, RHEL and their kin   | `sudo dnf install ./sckw-VERSION-x86_64-linux.rpm` |
+| `sckw-VERSION-x86_64-linux.AppImage` | any distribution             | `chmod +x` the file and run it                     |
+
+The DEB and the RPM put the program and the libraries it needs under `/nix/store` and link `sckw` into `/bin`; nothing else on
+the machine changes and Nix itself is not installed.
+
+The AppImage is one file that carries the same store. To run, it needs unprivileged user namespaces, which a desktop
+distribution allows and a default container or a hardened kernel may not; where they are refused it prints `cannot unshare`,
+and the DEB or the RPM is the way. It mounts itself with FUSE; where FUSE is missing, run it with `--appimage-extract-and-run`,
+which unpacks it to a temporary folder first:
+
+```sh
+./sckw-VERSION-x86_64-linux.AppImage --appimage-extract-and-run --version
+```
+
+### With Nix
+
 ```sh
 nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw -- --version
 ```
 
-The first line it prints names the version and the commit it was built from. The same line opens every `--help`.
+### Check what you downloaded
+
+Each release carries one file of sums per platform, `sckw-VERSION-x86_64-linux.SHA256SUMS` and
+`sckw-VERSION-aarch64-darwin.SHA256SUMS`. Put it beside the file you downloaded and name the file you want checked, so that the
+result is about that file and no other:
+
+```sh
+grep ' sckw-VERSION-x86_64-linux.deb$' sckw-VERSION-x86_64-linux.SHA256SUMS | sha256sum --check -   # Linux
+shasum -a 256 --check sckw-VERSION-aarch64-darwin.SHA256SUMS                                          # the macOS tarball
+```
+
+Each prints the name of the file followed by `OK`. `FAILED` means the file is not the one the release published, and a missing
+file is reported as an error: download it again. Homebrew does this check itself on every install.
+
+### Pre-releases
+
+Before a release, a pre-release tagged `vX.Y.Z-rc.N` carries the same files for trying out. It is marked as a pre-release on the
+releases page and does not count as the latest release. On macOS it installs as a separate formula, which never replaces `sckw`:
+
+```sh
+brew install lambdasistemi/tap/sckw-dev
+```
+
+The first line `sckw --version` prints names the version and the commit the program was built from.
 
 ## Configure
 
@@ -57,6 +118,12 @@ address, the network and the vault:
   "vault": "alice.vault"
 }
 ```
+
+A paid Koios tier gives a token. Name the file that holds it with the key `koios-token-file` of that file, the variable
+`SINGULAR_KOIOS_TOKEN_FILE` or `--koios-token-file`, and every request to Koios carries it as `Authorization: Bearer`; `ckeri` and
+`singular` read the same key. The file holds the token alone, and white space around it is ignored. A relative path is taken from the
+folder you run from. A file that cannot be read, or whose content is not a token (at least 32 characters of letters, digits and `-._~+/`, then
+optional `=` padding, and not hexadecimal digits only), is refused by name before any request, and the token is never printed. Without the setting no token is sent.
 
 Any other key of that file is ignored, so the same file serves Singular and `ckeri`. A key that names a passphrase is refused: the
 passphrase is typed when asked, or read from a descriptor with `--passphrase-fd`, and is never an argument or a file setting.
@@ -84,8 +151,8 @@ the same address:
 | `stake-key`, `stake-script` | optional: a stake part for the wallet address                                                                                                                    |
 
 A missing setting is refused in one line that names the flag, the variable and the key that would give it. The settings of
-`singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_NETWORK_MAGIC`, `SINGULAR_VAULT`,
-`SINGULAR_CONFIG`), then the file; the wallet file is `--wallet` or `SCKW_WALLET`.
+`singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_KOIOS_TOKEN_FILE`, `SINGULAR_NETWORK_MAGIC`,
+`SINGULAR_VAULT`, `SINGULAR_CONFIG`), then the file; the wallet file is `--wallet` or `SCKW_WALLET`.
 
 ## Fund the address
 
@@ -300,6 +367,7 @@ show the wallet address, its outputs, whether the identity's checkpoint allows a
 
 Options:
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json
+  --koios-token-file FILE the file that holds the Koios API token, sent as a bearer token with every request; without it no token is sent; variable SINGULAR_KOIOS_TOKEN_FILE; key "koios-token-file" of singular.json
   --network-magic N       the network: 1 for preprod, 2 for preview, 764824073 for mainnet; variable SINGULAR_NETWORK_MAGIC; key "network-magic" of singular.json
   --config FILE           the Singular settings file; variable SINGULAR_CONFIG; default: singular.json in the folder the command runs from, if there is one
   --wallet FILE           the wallet settings file: identifier, state policy, seed, checkpoint credential, window; variable SCKW_WALLET; default: sckw.json in the folder the command runs from
@@ -328,6 +396,7 @@ Options:
   --passphrase-fd N       read the vault's passphrase, one line, from this open descriptor; without it the passphrase is typed at a prompt with the echo off
   --timeout SECONDS       how long to wait for the wallet app; default: 600
   --koios-url URL         the Koios API base address, for reads, evaluation and submission; variable SINGULAR_KOIOS_URL; key "koios-url" of singular.json
+  --koios-token-file FILE the file that holds the Koios API token, sent as a bearer token with every request; without it no token is sent; variable SINGULAR_KOIOS_TOKEN_FILE; key "koios-token-file" of singular.json
   --network-magic N       the network: 1 for preprod, 2 for preview, 764824073 for mainnet; variable SINGULAR_NETWORK_MAGIC; key "network-magic" of singular.json
   --config FILE           the Singular settings file; variable SINGULAR_CONFIG; default: singular.json in the folder the command runs from, if there is one
   --wallet FILE           the wallet settings file: identifier, state policy, seed, checkpoint credential, window; variable SCKW_WALLET; default: sckw.json in the folder the command runs from
