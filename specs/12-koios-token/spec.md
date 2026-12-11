@@ -22,13 +22,18 @@ nothing changes.
 - **no-setting-no-header** — without the setting, no request carries an
   `Authorization` header, and every existing behaviour holds.
 - **bad-token-file-refused-before-any-request** — a token file that is missing,
-  unreadable, empty after removing white space, or whose token is not a single
-  header value (white space or control characters inside it) is refused with a
-  line that names the file and the reason, before any request is sent. The
-  line never contains the file's content.
+  unreadable, or whose content, after removing surrounding white space, is not
+  a token is refused with a line that names the file and the reason, before
+  any request is sent. The line never contains the file's content. A token is
+  what `singular` accepts: at least 32 characters from letters, digits and
+  `-._~+/`, then optional `=` padding, with at least one character that is not
+  a hexadecimal digit.
 - **token-never-surfaced** — the token never appears in standard output,
   standard error, or a refusal, including when the provider echoes it back in
-  an answer that `sckw` reports.
+  an answer that `sckw` reports. The token is taken out of the text `sckw`
+  writes, where it is written; provider data that `sckw` decodes, compares or
+  acts on is never rewritten, so an answer that happens to contain the token's
+  characters reads the same with or without the setting.
 - **guide-lists-token-setting** — the user guide lists the setting, and its
   quoted help blocks match the program.
 
@@ -44,4 +49,3 @@ red when the requirement is broken.
 - The developer tools under `offchain/src/tools/` (recording, refusal census)
   do not read `singular.json`; they keep their own arguments.
 - No retry or back-off on 429.
-- No validation of the token's alphabet beyond "one header value".

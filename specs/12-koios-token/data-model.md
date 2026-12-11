@@ -5,4 +5,5 @@
   `pay`, optional.
 - **ResolvedToken** — `Resolved.koiosToken?: string`: present only when the
   setting is given; the file content with surrounding white space removed;
-  non-empty; no white space or control character inside.
+  at least 32 characters of `[A-Za-z0-9-._~+/]` then optional `=` padding,
+  with at least one character outside `[0-9a-fA-F]`.
