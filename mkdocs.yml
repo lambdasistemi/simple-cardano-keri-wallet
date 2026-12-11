@@ -28,6 +28,7 @@ nav:
       - Wallet address: wallet-address-layout.md
       - Signed text: signed-text-layout.md
       - Redeemer: redeemer-layout.md
+      - Key event log file: kel-file-layout.md
 
 markdown_extensions:
   - admonition
