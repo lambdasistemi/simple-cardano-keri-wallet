@@ -1,9 +1,9 @@
 name: Release
 
 # The planner. On main, release-please keeps the release pull request and, when that is merged, creates the release and
-# its tag. A tag made with the token of a workflow starts no other workflow, so the release it creates is handed to the
-# artifact workflows here, by dispatch with the tag. A pre-release tag, v<X.Y.Z>-rc.<N>, is pushed by a person and is
-# handed over the same way.
+# its tag, with a token of the organisation's CI app so that its pull request runs the checks. No other workflow listens
+# to a release tag, so the release it creates is handed to the artifact workflows here, by dispatch with the tag, and
+# published once. A pre-release tag, v<X.Y.Z>-rc.<N>, is pushed by a person and is handed over the same way.
 
 on:
   push:
@@ -23,9 +23,18 @@ jobs:
     outputs:
       tag: ${{ steps.release.outputs['offchain--tag_name'] }}
     steps:
+      - name: Mint a token for release-please
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: lambdasistemi
+          repositories: ${{ github.event.repository.name }}
       - id: release
         uses: googleapis/release-please-action@v4
         with:
+          token: ${{ steps.app-token.outputs.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
