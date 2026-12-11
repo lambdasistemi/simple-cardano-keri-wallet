@@ -3,7 +3,6 @@
   self,
   cardano-keri,
   cardano-keri-release,
-  sckw-released,
 }:
 let
   inherit (pkgs) lib;
@@ -217,14 +216,12 @@ let
   # ckeri and singular as the release's demo shell carries them: the shell is a development shell, whose one package is the folder of the programs.
   releaseShell = cardano-keri-release.devShells.${pkgs.stdenv.hostPlatform.system}.demo;
   releasePrograms = builtins.head releaseShell.nativeBuildInputs;
-  # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell, and the sckw the
-  # tutorial page installs.
+  # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell.
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);
   releaseTag = lock.nodes.cardano-keri.original.ref;
   releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
-  sckwReleased = sckw-released.packages.${pkgs.stdenv.hostPlatform.system}.sckw;
-  # the reference the page installs sckw from, as flake.lock records the input: a release tag, or a full commit
-  sckwRef = lock.nodes.sckw-released.original.ref or lock.nodes.sckw-released.original.rev;
+  # the reference the page installs the tutorial package from
+  tutorialRef = "main";
 
   # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
   # The blueprint is built from this package's layouts, so it cannot be inside it.
@@ -239,6 +236,35 @@ let
           --set-default SCKW_BLUEPRINT ${blueprint} \
           --set SCKW_COMMIT ${commit}
       '';
+
+  # The programs of the tutorial as one package: `nix shell` puts exactly its links on the PATH. ckeri, demo-settings, singular and devnet are the
+  # ones of the release's demo shell (singular and devnet are the Singular that release pins), sckw is this tree's, and the tools are the ones the
+  # page calls. The ckeri of the release's own packages names the blueprint of the deployed generation unless told otherwise, which a registry
+  # deployed by the demo is not of (cardano-keri #702); the demo shell names the blueprint of the release's own build, and so does this ckeri.
+  releaseBlueprint =
+    cardano-keri-release.packages.${pkgs.stdenv.hostPlatform.system}.plutus-blueprint;
+  tutorialCkeri =
+    pkgs.runCommand "sckw-tutorial-ckeri" { nativeBuildInputs = [ pkgs.makeWrapper ]; }
+      ''
+        makeWrapper ${releasePrograms}/bin/ckeri $out/bin/ckeri --set-default CKERI_BLUEPRINT ${releaseBlueprint}
+      '';
+  # The bash of nixpkgs reads /etc/bashrc, which sets the login PATH, when a `bash -c` finds a socket on its standard input, and an interactive one reads ~/.bashrc: --norc keeps both
+  # from replacing the PATH of the shell. The wrapper is a binary, because a script would run under that same bash before it could pass the flag.
+  tutorialBash = pkgs.runCommand "sckw-tutorial-bash" {
+    nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+  } "makeBinaryWrapper ${pkgs.bashInteractive}/bin/bash $out/bin/bash --add-flags --norc";
+  tutorial = pkgs.runCommand "sckw-tutorial" { } ''
+    mkdir -p $out/bin
+    ln -s ${sckw}/bin/sckw $out/bin/sckw
+    ln -s ${tutorialCkeri}/bin/ckeri $out/bin/ckeri
+    for program in demo-settings singular devnet; do
+      ln -s ${releasePrograms}/bin/$program $out/bin/$program
+    done
+    for tool in cat rm sleep; do
+      ln -s ${pkgs.coreutils}/bin/$tool $out/bin/$tool
+    done
+    ln -s ${tutorialBash}/bin/bash $out/bin/bash
+  '';
 
   # The generator and the layouts, as built into the package.
   vectorsCli = "${sckwNode}/lib/node_modules/simple-cardano-keri-wallet/dist/src/vectors/cli.js";
@@ -364,11 +390,11 @@ let
           fi
         done < <(find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum)
 
-        # The release is named in flake.nix, in the tutorial page, which the reader must type it from, and in the transcript of the run of that page, which records what was typed; the tutorial check fails
-        # when the page names another release than the flake pins.
-        named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git | sort | paste -sd' ' || true)
-        if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./docs/tutorial.md ./flake.nix" ]; then
-          echo "the release must be named in flake.nix, docs/tutorial.md and the rehearsal transcript only; found in: $named" >&2
+        # The release is named by its address in flake.nix and in the transcript of the run of the page, which records what was typed then; the tutorial check fails
+        # when the page names another release tag than the flake pins.
+        named=$(grep -rIl 'lambdasistemi/cardano-keri/(v|wallet-)[0-9]' -E . --exclude-dir=.git | sort | paste -sd' ' || true)
+        if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./flake.nix" ]; then
+          echo "the release must be named in flake.nix and the rehearsal transcript only; found in: $named" >&2
           status=1
         fi
 
@@ -416,8 +442,8 @@ let
           ]
         }
         bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
-          ${lib.getExe sckwReleased} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular \
-          ${releaseTag} ${sckwRef} ${releaseShellTag}
+          ${tutorial}/bin/sckw ${tutorial}/bin/ckeri ${tutorial}/bin/singular \
+          ${releaseTag} ${tutorialRef} ${releaseShellTag}
       '';
     };
 
@@ -553,8 +579,39 @@ let
 
   # ---------------------------------------------------------------- the census
 
+  # The tutorial package entered with `nix shell`, as the page enters it, from a process whose PATH holds nothing but nix: the PATH of the shell is the package and
+  # nothing else, and the three programs answer. The control is a program the package does not hold, which must not be found.
+  tutorialShell = pkgs.writeShellApplication {
+    name = "tutorial-shell";
+    runtimeInputs = [
+      pkgs.nix
+      pkgs.coreutils
+    ];
+    text = ''
+      nixdir=$(dirname "$(command -v nix)")
+      entered() {
+        env -i HOME="''${HOME:-/tmp}" TERM="''${TERM:-dumb}" PATH="$nixdir" \
+          nix --extra-experimental-features 'nix-command flakes' shell --ignore-env --keep-env-var HOME --keep-env-var TERM ${tutorial} --command "$@"
+      }
+      # shellcheck disable=SC2016
+      [ "$(entered bash -c 'printf %s "$PATH"')" = "${tutorial}/bin" ]
+      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.6.0" ]
+      [ "$(entered singular --version)" = "singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)" ]
+      [ "$(entered sckw --version)" = "sckw ${version} (commit ${commit})" ]
+      if entered bash -c 'command -v ls' > /dev/null 2>&1; then
+        echo "tutorial-shell: ls is on the PATH of the shell, which the package does not hold" >&2
+        exit 1
+      fi
+      echo "tutorial-shell: the PATH of the shell is the package, and ckeri, singular and sckw answer"
+    '';
+  };
+
   # Run by a workflow step against the artifacts a release builds, which an app of the wallet itself cannot do.
   linuxApps = lib.optionalAttrs pkgs.stdenv.isLinux {
+    tutorial-shell = {
+      type = "app";
+      program = lib.getExe tutorialShell;
+    };
     linux-artifact-smoke = {
       type = "app";
       program = lib.getExe (
@@ -649,7 +706,7 @@ in
   };
 
   packages = {
-    inherit sckw docs;
+    inherit sckw docs tutorial;
     onchain-staged = onchainStaged;
     onchain-blueprint = blueprint;
     onchain-cost-report = costReport;

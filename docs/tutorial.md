@@ -20,7 +20,15 @@ The programs and what each is for:
 
 ## The versions this page was run with
 
-The page was run once on preprod with these programs. `--version` printed these lines:
+The page was run once on preprod with the set of the `wallet-0.2.0` tag, which exists in three repositories:
+
+| Repository                   | Tag            | Commit                                     | Program       |
+| ---------------------------- | -------------- | ------------------------------------------ | ------------- |
+| `simple-cardano-keri-wallet` | `wallet-0.2.0` | `ea53f07e10471af997ab60d31a6e8a753faa360b` | `sckw` 0.2.0  |
+| `cardano-keri`               | `wallet-0.2.0` | `b4cc5fc9385fbbb2377248a8f935fcba622b0bb1` | `ckeri` 0.6.0 |
+| `singular`                   | `wallet-0.2.0` | `7d2baa05343f1dbd8b46176dc84f86729654118e` | `singular`    |
+
+A shell built from these tags is the tested set; the shell of this page takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. The `singular` binary of this set reports 1.1.0, but it is the commit tagged `wallet-0.2.0`, not the commit of the `v1.1.0` tag. `--version` printed these lines:
 
 ```text
 ckeri 0.6.0
@@ -83,33 +91,33 @@ nix --version
 
 ### Get the programs
 
-Make a folder for everything of this page, and get `sckw` at the release the page states. The registry tools, `ckeri` and
-`singular`, come from the shell that the `ckeri` release publishes for them; `sckw` is carried into that shell by name.
+Make a folder for everything of this page, and enter the shell of the tutorial: one package of the wallet's flake that holds `sckw`, `ckeri`,
+`singular` and the few ordinary tools the page calls, and nothing else. It is taken from `main` until the next release of `sckw`; its `ckeri` and
+`singular` are the ones of the `wallet-0.2.0` tags above.
 
 ```sh
 mkdir keri-tutorial
 cd keri-tutorial
-export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet/v0.2.0#sckw)/bin/sckw
-nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
+nix shell --accept-flake-config --ignore-env --keep-env-var HOME --keep-env-var TERM 'github:lambdasistemi/simple-cardano-keri-wallet/main#tutorial' --command bash
 ```
 
-Everything below is typed in that shell, in that folder. If you leave the shell, enter it again with the last line above and run the `sckw()` line again; the values you copied into it (`ADDRESS`, `AID`, `BOOKING`) are gone with it, so set them again. The shell clears your environment and keeps only `HOME` and `TERM`, so give
-the shell a name for `sckw` and check that all three programs answer:
+The flag of `nix shell --accept-flake-config` lets Nix use the two binary caches the wallet's flake names (`paolino.cachix.org` and `cache.iog.io`), where these programs are already built. Without it Nix does not use them and builds every program from source, which takes hours. Nix uses the caches only for a user it trusts: if it prints a line saying it ignores an untrusted substituter, add your user name to `trusted-users` in `/etc/nix/nix.conf` and restart the Nix daemon.
+
+Everything below is typed in that shell, in that folder. If you leave the shell, enter it again with the last line above; the values you
+copied into it (`ADDRESS`, `AID`, `BOOKING`) are gone with it, so set them again. The shell clears your environment and keeps only `HOME` and `TERM`. Check that all three programs answer:
 
 ```sh
-sckw() { "$SCKW" "$@"; }
 ckeri --version
 singular --version
 sckw --version
 ```
 
-**You see** the three lines of the versions above, and no others. Your prompt has changed, to show the shell you are in.
+**You see** the three lines of the versions above, and no others; the `sckw` line names the commit of `main` it was built from, which is not the one of the run. Your prompt has changed, to show the shell you are in.
 
-| If you see                                    | What to do                                                                                                         |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `command not found` for `ckeri` or `singular` | you are not inside the shell, or it printed a line starting `demo shell:`: leave it with `exit` and enter it again |
-| `sckw: command not found` or an empty path    | the `export SCKW=` line failed: run it again outside the shell and read its error                                  |
-| a different version line                      | the page was run with the lines above; a newer program may name commands this page does not                        |
+| If you see                                            | What to do                                                                                     |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `command not found` for `ckeri`, `singular` or `sckw` | you are not inside the shell: leave it with `exit` and enter it again with the last line above |
+| a different version line                              | the page was run with the lines above; a newer program may name commands this page does not    |
 
 ### Create your vault
 
@@ -174,7 +182,7 @@ ckeri checkpoint --aid EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
 | If you see                      | What to do                                                                                                                                   |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page                                                             |
-| `registry-predates-attestation` | the shell is not the one of the `v0.6.0` release: enter it again with the line of this step                                                  |
+| `registry-predates-attestation` | the shell is not the one of the `wallet-0.2.0` tag: enter it again with the line of this step                                                |
 | a Koios error or a timeout      | the provider is down or slow: run the command again in a minute; if it says too many requests, see "When Koios says too many requests" below |
 
 ### When Koios says too many requests

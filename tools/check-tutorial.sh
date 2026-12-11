@@ -4,9 +4,9 @@
 #   check-tutorial.sh PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF              the check
 #   check-tutorial.sh --self-test PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF  the check, and controls that show it can fail
 #
-# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as v0.6.0),
+# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as wallet-0.2.0),
 # SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REF the reference of the
-# sckw the flake builds for the check: its full commit, or its release tag.
+# sckw the flake builds for the check: its full commit, its release tag, or main (the commit of the sckw line is then the one of the run and is not compared).
 #
 # Every command of every code block that is not plain text, JSON or a diagram, and every inline code span of the page is read: a line is cut into its simple commands at `&&`,
 # `||`, `;`, `|`, `$(`, `)` and backticks, wrappers such as `env` and `bash -c` are looked through, and each simple command that runs
@@ -253,10 +253,10 @@ done < <(sed -E '/(^|[^A-Za-z])nix /d; s/`nix [^`]*`//g' "$page" | long_flags_in
 # (a registry deployment command is refused by the same judgement as every other command, above)
 
 # the release the page names is the one the flake pins, and every mention of it names that one
-named_releases=$(grep -oE "github:lambdasistemi/cardano-keri/[^?#'\" ]+" "$page" | sort -u)
-[[ -n $named_releases ]] || fail "the page names no cardano-keri release, and the flake pins $release"
+named_releases=$(grep -oE 'wallet-[0-9][0-9A-Za-z.-]*' "$page" | sort -u)
+[[ -n $named_releases ]] || fail "the page names no release tag, and the flake pins $release"
 while IFS= read -r named; do
-  [[ -z $named || $named == "github:lambdasistemi/cardano-keri/$release" ]] || fail "the page names the release ${named#github:lambdasistemi/cardano-keri/}, and the flake pins $release"
+  [[ -z $named || $named == "$release" ]] || fail "the page names the release $named, and the flake pins $release"
 done <<<"$named_releases"
 
 # the sckw the page installs is the exact commit the flake built for this check, and no installation follows a branch
@@ -279,13 +279,15 @@ have_singular=$(version_line 'singular [0-9]')
 have_sckw=$(version_line 'sckw [0-9]')
 [[ -n $have_ckeri && $have_ckeri == "$want_ckeri" ]] || fail "the page states '${have_ckeri:-nothing}' for ckeri, and the built program prints '$want_ckeri'"
 [[ -n $have_singular && $have_singular == "$want_singular" ]] || fail "the page states '${have_singular:-nothing}' for singular, and the built program prints '$want_singular'"
-[[ -n $have_sckw && $have_sckw == "$want_sckw" ]] || fail "the page states '${have_sckw:-nothing}' for sckw, and the built program prints '$want_sckw'"
+# the page installs sckw from a branch, whose commit moves with every change: the commit of the sckw line is the one of the run, and only the version is the built one
+strip_commit() { sed -E 's/ \(commit [^)]*\)$//' <<<"$1"; }
+[[ -n $have_sckw && $(strip_commit "$have_sckw") == "$(strip_commit "$want_sckw")" ]] || fail "the page states '${have_sckw:-nothing}' for sckw, and the built program prints '$want_sckw'"
 if [[ $sckw_ref =~ ^[0-9a-f]{40}$ ]]; then
   [[ $want_sckw == *"(commit ${sckw_ref:0:7})" ]] || fail "the sckw built for the check prints '$want_sckw', which is not the commit $sckw_ref"
 elif [[ $sckw_ref =~ ^v[0-9] ]]; then
   [[ $want_sckw == "sckw ${sckw_ref#v} "* ]] || fail "the sckw built for the check prints '$want_sckw', which is not the release $sckw_ref"
-else
-  fail "the reference $sckw_ref of the sckw is neither a full commit nor a release tag"
+elif [[ $sckw_ref != main ]]; then
+  fail "the reference $sckw_ref of the sckw is neither a full commit, a release tag nor main"
 fi
 
 distinct=${#seen_commands[@]}
@@ -350,11 +352,10 @@ if [[ $selftest -eq 1 ]]; then
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
   control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.6\.0.*$/ckeri 0.0.1/'
-  control stale-sckw-commit '' "(commit 0000000)'" 's/^(sckw [0-9.]+ \(commit )[0-9a-f]+\)/\10000000)/'
   control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'
-  control other-release '' "the page names the release v0.5.0" 's#(cardano-keri/)v[0-9.]+#\1v0.5.0#'
-  control release-with-a-suffix '' "the page names the release v0.6.0-rc.1" 's#(cardano-keri/v[0-9.]+)\?dir#\1-rc.1?dir#'
-  control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#sckw#simple-cardano-keri-wallet\#sckw#'
+  control other-release '' "the page names the release wallet-0.5.0" 's#wallet-0\.2\.0#wallet-0.5.0#'
+  control release-with-a-suffix '' "the page names the release wallet-0.2.0-rc.1" 's#wallet-0\.2\.0#wallet-0.2.0-rc.1#'
+  control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#tutorial#simple-cardano-keri-wallet\#tutorial#'
   control sckw-at-another-reference '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#(simple-cardano-keri-wallet/)[^\#]+\##\10000000000000000000000000000000000000000\##'
   if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
     echo "FAIL: the control 'programs-from-another-release' was not refused for its reason" >&2
