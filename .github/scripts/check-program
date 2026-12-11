@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# The program says what it is and each command answers its help. Every invocation must exit 0 and print what is
+# expected: a program that prints the right words and fails is not accepted.
+#
+#   check-program PROGRAM BANNER   run the checks on the program at PROGRAM; BANNER is `sckw <version> (commit <sha>)`
+#   check-program --self-test      prove the checks refuse what they must
+set -euo pipefail
+
+if [ "${1:-}" = --self-test ]; then
+  scratch="$(mktemp -d)"
+  trap 'rm -rf "$scratch"' EXIT
+  banner="sckw 1.2.3 (commit abcdef0)"
+  # A program that behaves: it prints the banner for the version and for the help, and the options of each command.
+  cat > "$scratch/good" << 'PROGRAM'
+#!/bin/sh
+case "$*" in
+  --version | --help) echo "sckw 1.2.3 (commit abcdef0)" ;;
+  "balance --help") echo "--koios-url URL" ;;
+  "pay --help") echo "--passphrase-fd FD" ;;
+  "kel --help") echo "--oobi URL" ;;
+esac
+PROGRAM
+  # The same program, which says the right words and then fails.
+  sed 's/^esac$/esac\nexit 2/' "$scratch/good" > "$scratch/fails"
+  # The same program, which is silent about the version.
+  sed 's/--version | //' "$scratch/good" > "$scratch/silent"
+  chmod +x "$scratch/good" "$scratch/fails" "$scratch/silent"
+  bash "$0" "$scratch/good" "$banner" > /dev/null
+  for broken in fails silent; do
+    if bash "$0" "$scratch/$broken" "$banner" > /dev/null 2>&1; then
+      echo "check-program accepted a program that $broken" >&2
+      exit 1
+    fi
+  done
+  echo "check-program: a program that fails or is silent is refused"
+  exit 0
+fi
+
+program="${1:?the program is needed}"
+banner="${2:?the banner is needed}"
+
+# run EXPECTED ARGUMENT...: the program with the arguments exits 0 and its output holds EXPECTED
+run() {
+  expected="$1"
+  shift
+  status=0
+  output="$("$program" "$@" 2>&1)" || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "check-program: $program $* exited $status" >&2
+    printf '%s\n' "$output" | head -n 3 >&2
+    exit 1
+  fi
+  if ! grep -qF -- "$expected" <<< "$output"; then
+    echo "check-program: $program $* printed no [$expected]" >&2
+    exit 1
+  fi
+  echo "check-program: $program $*: ok"
+}
+
+output="$("$program" --version)"
+[ "$output" = "$banner" ] || { echo "check-program: --version printed [$output], not [$banner]" >&2; exit 1; }
+echo "check-program: $program --version: ok"
+run "$banner" --help
+run --koios-url balance --help
+run --passphrase-fd pay --help
+run --oobi kel --help

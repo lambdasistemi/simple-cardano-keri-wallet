@@ -10,6 +10,36 @@ Work in progress; the design is recorded in
 https://github.com/lambdasistemi/cardano-keri/issues/708. Documentation:
 https://lambdasistemi.github.io/simple-cardano-keri-wallet/
 
+## Install
+
+`sckw` runs on macOS on Apple Silicon and on Linux on x86_64, and needs no Nix.
+
+macOS, through Homebrew:
+
+```sh
+brew install lambdasistemi/tap/sckw
+```
+
+Linux: take the AppImage, the DEB or the RPM from the
+[releases page](https://github.com/lambdasistemi/simple-cardano-keri-wallet/releases/latest).
+
+```sh
+sudo apt install ./sckw-VERSION-x86_64-linux.deb     # Debian, Ubuntu
+sudo dnf install ./sckw-VERSION-x86_64-linux.rpm     # Fedora
+chmod +x sckw-VERSION-x86_64-linux.AppImage          # any distribution, see the user guide
+```
+
+With Nix: `nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw -- --version`.
+
+Each release lists the sums of its files, one file per platform. To check a file you downloaded, name it:
+
+```sh
+grep ' sckw-VERSION-x86_64-linux.deb$' sckw-VERSION-x86_64-linux.SHA256SUMS | sha256sum --check -
+```
+
+It prints `sckw-VERSION-x86_64-linux.deb: OK`. The user guide has the details for each file and for macOS, and the pre-release
+channel: https://lambdasistemi.github.io/simple-cardano-keri-wallet/user-guide/#install
+
 ## Layout
 
 | Path        | Content                                                          |
