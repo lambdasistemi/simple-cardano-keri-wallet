@@ -123,24 +123,17 @@ let
       '';
 
   # The blueprint of the script: its compiled code, from which the wallet address layout is derived.
-  blueprint =
-    pkgs.runCommand "onchain-blueprint"
-      {
-        nativeBuildInputs = [
-          pkgs.aiken
-          pkgs.util-linux
-        ];
-      }
-      ''
-        cp -r ${onchainStaged} work
-        chmod -R u+w work
-        cd work
-        export HOME="$PWD/home" NO_COLOR=1 SHELL=${pkgs.runtimeShell}
-        mkdir -p "$HOME"
-        script -qec "aiken build" /dev/null </dev/null
-        test -s plutus.json
-        cp plutus.json $out
-      '';
+  blueprint = pkgs.runCommand "onchain-blueprint" { nativeBuildInputs = [ pkgs.aiken ]; } ''
+    cp -r ${onchainStaged} work
+    chmod -R u+w work
+    cd work
+    export HOME="$PWD/home" NO_COLOR=1
+    mkdir -p "$HOME"
+    # Building prints its result to a file, so it needs no terminal: the build runs on macOS too, which has no `script` here.
+    aiken build </dev/null
+    test -s plutus.json
+    cp plutus.json $out
+  '';
 
   # What `aiken check` reports for the cost tests of the script: exact memory and steps, as JSON.
   costReport =
