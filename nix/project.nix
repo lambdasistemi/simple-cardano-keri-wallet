@@ -3,6 +3,7 @@
   self,
   cardano-keri,
   cardano-keri-release,
+  sckw-released,
 }:
 let
   inherit (pkgs) lib;
@@ -212,6 +213,12 @@ let
   # ckeri and singular as the release's demo shell carries them: the shell is a development shell, whose one package is the folder of the programs.
   releaseShell = cardano-keri-release.devShells.${pkgs.stdenv.hostPlatform.system}.demo;
   releasePrograms = builtins.head releaseShell.nativeBuildInputs;
+  # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell, and the sckw the
+  # tutorial page installs.
+  lock = builtins.fromJSON (builtins.readFile ../flake.lock);
+  releaseTag = lock.nodes.cardano-keri.original.ref;
+  releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
+  sckwReleased = sckw-released.packages.${pkgs.stdenv.hostPlatform.system}.sckw;
 
   # The program as a user runs it: the Node package with the compiled script and the revision it was built from.
   # The blueprint is built from this package's layouts, so it cannot be inside it.
@@ -351,10 +358,11 @@ let
           fi
         done < <(find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum)
 
-        # The release is named in flake.nix and nowhere else.
-        named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git || true)
-        if [ "$named" != "./flake.nix" ]; then
-          echo "the release must be named in flake.nix only; found in: $named" >&2
+        # The release is named in flake.nix, and in the tutorial page, which the reader must type it from; the tutorial check fails
+        # when the page names another release than the flake pins.
+        named=$(grep -rIl 'lambdasistemi/cardano-keri/v[0-9]' . --exclude-dir=.git | sort | paste -sd' ' || true)
+        if [ "$named" != "./docs/tutorial.md ./flake.nix" ]; then
+          echo "the release must be named in flake.nix and docs/tutorial.md only; found in: $named" >&2
           status=1
         fi
 
@@ -402,7 +410,8 @@ let
           ]
         }
         bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
-          ${lib.getExe sckw} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular
+          ${lib.getExe sckwReleased} ${releasePrograms}/bin/ckeri ${releasePrograms}/bin/singular \
+          ${releaseTag} ${sckw-released.rev} ${releaseShellTag}
       '';
     };
 

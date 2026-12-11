@@ -25,7 +25,7 @@ The page was run once on preprod with these programs. `--version` printed these 
 ```text
 ckeri 0.6.0
 singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
-sckw 0.1.0 (commit 823f25f)
+sckw 0.1.0 (commit 01ed88c)
 ```
 
 A hosted check builds those three programs and fails when this page names a command or a flag they do not have. Everything here is
@@ -48,7 +48,7 @@ flowchart LR
 
 | You need                                    | Why                                                                                                       |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Nix with flakes, on Linux, with a terminal  | it fetches the programs; the first run builds for several minutes                                         |
+| Nix with flakes, on Linux, with a terminal  | it fetches the programs; the first run builds for several minutes; step 1 says how to get it              |
 | The Veridian wallet app, with your identity | it shows you each payment and signs it; its cloud agent must be reachable from the computer you type on   |
 | About 200 test ADA at your vault's address  | the vault pays fees and the registration deposit, and stands as collateral; the faucet of step 1 sends it |
 | About 20 test ADA for the wallet's address  | the funds you lock and spend in step 5                                                                    |
@@ -59,15 +59,34 @@ within the registry's process time, six minutes, after it is booked; step 4 says
 
 ## 1. Tools and settings
 
+### Get Nix
+
+Everything below is fetched and run by Nix. If `nix --version` prints a version, and `nix flake --help` does not refuse, you have it.
+Otherwise install it with the official installer at `https://nixos.org/download/`, open a new terminal, and enable flakes, the one setting
+the commands below rely on:
+
+```sh
+mkdir -p ~/.config/nix
+echo "experimental-features = nix-command flakes" >> ~/.config/nix/nix.conf
+nix --version
+```
+
+**You see** a line starting `nix (Nix)`.
+
+| If you see                                               | What to do                                                                                    |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `nix: command not found`                                 | the installer has not run, or this terminal predates it: install it, then open a new terminal |
+| `experimental Nix feature 'flakes' is disabled` later on | the setting above is not in the file Nix reads: repeat the `echo` line and try again          |
+
 ### Get the programs
 
-Make a folder for everything of this page, and get `sckw` from its repository. The registry tools, `ckeri` and `singular`, come from
-the shell that the `ckeri` release publishes for them; `sckw` is carried into that shell by name.
+Make a folder for everything of this page, and get `sckw` at the exact commit the page states. The registry tools, `ckeri` and
+`singular`, come from the shell that the `ckeri` release publishes for them; `sckw` is carried into that shell by name.
 
 ```sh
 mkdir keri-tutorial
 cd keri-tutorial
-export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet#sckw)/bin/sckw
+export SCKW=$(nix build --no-link --print-out-paths github:lambdasistemi/simple-cardano-keri-wallet/01ed88c0af6090efcfb3e6425c62c939347b5be3#sckw)/bin/sckw
 nix develop --ignore-environment --keep HOME --keep TERM --keep SCKW 'github:lambdasistemi/cardano-keri/v0.6.0?dir=offchain#demo'
 ```
 
@@ -352,13 +371,14 @@ app:
 sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 ```
 
-**You see** the same QR code, the approval in the app, and then one line and no transaction:
+**You see** the same QR code, the approval in the app, and then one line and no transaction. The line names the first characters of
+the key the checkpoint holds, which is the old key; it ends by saying that no payment was built or sent:
 
 ```text
-sckw: the signature does not verify under the identity's current key
+sckw: the signature does not verify under the identity's current key <first characters of the old key>… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent
 ```
 
-The line names the first characters of the key the checkpoint holds. Nothing was built or sent. An app cannot sign with a key it
+Nothing was built or sent. An app cannot sign with a key it
 has rotated away, so a signature by the old key after the chain has advanced cannot be produced from the app; the refusal of a
 signature by another key is recorded against the real script in [the recorded refusals](evidence/preprod-refusals.json).
 

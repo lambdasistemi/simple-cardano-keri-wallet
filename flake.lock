@@ -757,6 +757,23 @@
         "type": "github"
       }
     },
+    "cardano-keri_2": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796721056,
+        "narHash": "sha256-joKIVIcUM23SRgMa6AVN6WtU1L0ib9roamaLDXRClEU=",
+        "owner": "lambdasistemi",
+        "repo": "cardano-keri",
+        "rev": "b4cc5fc9385fbbb2377248a8f935fcba622b0bb1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lambdasistemi",
+        "ref": "v0.6.0",
+        "repo": "cardano-keri",
+        "type": "github"
+      }
+    },
     "cardano-node": {
       "inputs": {
         "CHaP": "CHaP_2",
@@ -4879,6 +4896,22 @@
         "type": "github"
       }
     },
+    "nixpkgs_6": {
+      "locked": {
+        "lastModified": 1784120854,
+        "narHash": "sha256-KesHgItiZPgGX740axSiQLcIQ8D24MDqNpkKYWIek8k=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "753cc8a3a87467296ddd1fa93f0cc3e81120ee46",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "753cc8a3a87467296ddd1fa93f0cc3e81120ee46",
+        "type": "github"
+      }
+    },
     "old-ghc-nix": {
       "flake": false,
       "locked": {
@@ -5084,7 +5117,28 @@
       "inputs": {
         "cardano-keri": "cardano-keri",
         "cardano-keri-release": "cardano-keri-release",
-        "nixpkgs": "nixpkgs_5"
+        "nixpkgs": "nixpkgs_5",
+        "sckw-released": "sckw-released"
+      }
+    },
+    "sckw-released": {
+      "inputs": {
+        "cardano-keri": "cardano-keri_2",
+        "nixpkgs": "nixpkgs_6"
+      },
+      "locked": {
+        "lastModified": 1796972315,
+        "narHash": "sha256-rkKOPxFh48tfFqV8ea3YvMtl4xA8h+f1nuEfKkc+PAE=",
+        "owner": "lambdasistemi",
+        "repo": "simple-cardano-keri-wallet",
+        "rev": "01ed88c0af6090efcfb3e6425c62c939347b5be3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lambdasistemi",
+        "repo": "simple-cardano-keri-wallet",
+        "rev": "01ed88c0af6090efcfb3e6425c62c939347b5be3",
+        "type": "github"
       }
     },
     "secp256k1": {
