@@ -44,13 +44,13 @@ sequenceDiagram
 ### macOS on Apple Silicon
 
 ```sh
-brew tap lambdasistemi/tap
-brew install sckw
+brew install lambdasistemi/tap/sckw
 sckw --version
 ```
 
-Homebrew downloads the tarball of the release, checks its sum, and links `sckw` into its `bin` folder. The program carries
-its own Node runtime and the compiled script. `brew upgrade sckw` brings a later release.
+The command taps `lambdasistemi/tap` and installs `sckw` from it; Homebrew trusts that formula, and only that one, because you
+named it in full. Homebrew downloads the tarball of the release, checks its sum, and links `sckw` into its `bin` folder. The
+program carries its own Node runtime and the compiled script. `brew upgrade sckw` brings a later release.
 
 ### Linux on x86_64
 
@@ -63,9 +63,17 @@ Download one of the three files from the [releases page](https://github.com/lamb
 | `sckw-VERSION-x86_64-linux.rpm`      | Fedora, RHEL and their kin   | `sudo dnf install ./sckw-VERSION-x86_64-linux.rpm` |
 | `sckw-VERSION-x86_64-linux.AppImage` | any distribution             | `chmod +x` the file and run it                     |
 
-The DEB and the RPM put the program and the libraries it needs under `/nix/store` and link `sckw` into `/bin`; nothing
-else on the machine changes and Nix itself is not installed. The AppImage is one file that mounts itself, which needs FUSE and
-unprivileged user namespaces, as a desktop has them.
+The DEB and the RPM put the program and the libraries it needs under `/nix/store` and link `sckw` into `/bin`; nothing else on
+the machine changes and Nix itself is not installed.
+
+The AppImage is one file that carries the same store. To run, it needs unprivileged user namespaces, which a desktop
+distribution allows and a default container or a hardened kernel may not; where they are refused it prints `cannot unshare`,
+and the DEB or the RPM is the way. It mounts itself with FUSE; where FUSE is missing, run it with `--appimage-extract-and-run`,
+which unpacks it to a temporary folder first:
+
+```sh
+./sckw-VERSION-x86_64-linux.AppImage --appimage-extract-and-run --version
+```
 
 ### With Nix
 
@@ -76,15 +84,16 @@ nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw -- --version
 ### Check what you downloaded
 
 Each release carries one file of sums per platform, `sckw-VERSION-x86_64-linux.SHA256SUMS` and
-`sckw-VERSION-aarch64-darwin.SHA256SUMS`. Put it beside the file you downloaded and run:
+`sckw-VERSION-aarch64-darwin.SHA256SUMS`. Put it beside the file you downloaded and name the file you want checked, so that the
+result is about that file and no other:
 
 ```sh
-sha256sum --check --ignore-missing sckw-VERSION-x86_64-linux.SHA256SUMS   # Linux
-shasum -a 256 --check sckw-VERSION-aarch64-darwin.SHA256SUMS              # the macOS tarball
+grep ' sckw-VERSION-x86_64-linux.deb$' sckw-VERSION-x86_64-linux.SHA256SUMS | sha256sum --check -   # Linux
+shasum -a 256 --check sckw-VERSION-aarch64-darwin.SHA256SUMS                                          # the macOS tarball
 ```
 
-Each line it prints for a file you have must end in `OK`. A line that says `FAILED` means the file is not the one the release
-published: download it again. Homebrew does this check itself on every install.
+Each prints the name of the file followed by `OK`. `FAILED` means the file is not the one the release published, and a missing
+file is reported as an error: download it again. Homebrew does this check itself on every install.
 
 ### Pre-releases
 

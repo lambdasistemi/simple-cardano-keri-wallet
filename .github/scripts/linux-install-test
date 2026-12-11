@@ -38,3 +38,9 @@ inside ubuntu:24.04 "cp /artifacts/$base.AppImage /tmp/sckw && chmod +x /tmp/sck
   /scripts/check-program /tmp/sckw \"\$BANNER\"" --privileged \
   || { echo "linux-install-test: the AppImage does not run on Ubuntu" >&2; exit 1; }
 echo "linux-install-test: the AppImage runs on Ubuntu"
+
+# The same file without FUSE, as the documentation says: it unpacks itself and runs the unpacked copy.
+inside ubuntu:24.04 "cp /artifacts/$base.AppImage /tmp/sckw && chmod +x /tmp/sckw
+  /scripts/check-program /scripts/appimage-unpacking \"\$BANNER\"" --privileged \
+  || { echo "linux-install-test: the AppImage does not run unpacked on Ubuntu" >&2; exit 1; }
+echo "linux-install-test: the AppImage runs unpacked on Ubuntu"

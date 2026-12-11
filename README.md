@@ -17,8 +17,7 @@ https://lambdasistemi.github.io/simple-cardano-keri-wallet/
 macOS, through Homebrew:
 
 ```sh
-brew tap lambdasistemi/tap
-brew install sckw
+brew install lambdasistemi/tap/sckw
 ```
 
 Linux: take the AppImage, the DEB or the RPM from the
@@ -27,21 +26,19 @@ Linux: take the AppImage, the DEB or the RPM from the
 ```sh
 sudo apt install ./sckw-VERSION-x86_64-linux.deb     # Debian, Ubuntu
 sudo dnf install ./sckw-VERSION-x86_64-linux.rpm     # Fedora
-chmod +x sckw-VERSION-x86_64-linux.AppImage          # any distribution
+chmod +x sckw-VERSION-x86_64-linux.AppImage          # any distribution, see the user guide
 ```
 
 With Nix: `nix run github:lambdasistemi/simple-cardano-keri-wallet#sckw -- --version`.
 
-Each release lists the sums of its files, one file per platform
-(`sckw-VERSION-x86_64-linux.SHA256SUMS`, `sckw-VERSION-aarch64-darwin.SHA256SUMS`). To check what you downloaded:
+Each release lists the sums of its files, one file per platform. To check a file you downloaded, name it:
 
 ```sh
-sha256sum --check --ignore-missing sckw-VERSION-x86_64-linux.SHA256SUMS   # Linux
-shasum -a 256 --check sckw-VERSION-aarch64-darwin.SHA256SUMS              # macOS tarball
+grep ' sckw-VERSION-x86_64-linux.deb$' sckw-VERSION-x86_64-linux.SHA256SUMS | sha256sum --check -
 ```
 
-The [user guide](https://lambdasistemi.github.io/simple-cardano-keri-wallet/user-guide/#install) has the details,
-including the pre-release channel.
+It prints `sckw-VERSION-x86_64-linux.deb: OK`. The user guide has the details for each file and for macOS, and the pre-release
+channel: https://lambdasistemi.github.io/simple-cardano-keri-wallet/user-guide/#install
 
 ## Layout
 

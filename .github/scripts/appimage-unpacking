@@ -1,0 +1,3 @@
+#!/bin/sh
+# The AppImage at /tmp/sckw as a program that unpacks itself instead of mounting itself (no FUSE).
+exec /tmp/sckw --appimage-extract-and-run "$@"
