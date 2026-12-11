@@ -35,6 +35,7 @@
     }:
     let
       linux = "x86_64-linux";
+      darwin = "aarch64-darwin";
       pkgsOf = system: import nixpkgs { inherit system; };
       projectOf =
         system:
@@ -64,6 +65,23 @@
           system = linux;
           package = project.packages.sckw;
         };
+
+      darwinProject = projectOf darwin;
+      darwinRelease =
+        args:
+        import ./nix/darwin-release.nix (
+          {
+            pkgs = pkgsOf darwin;
+            inherit dev-assets;
+            inherit (darwinProject.parts)
+              version
+              commit
+              sckwNode
+              blueprint
+              ;
+          }
+          // args
+        );
     in
     {
       packages.${linux} = project.packages // {
@@ -74,5 +92,14 @@
       apps.${linux} = project.apps;
       checks.${linux} = project.checks;
       devShells.${linux}.default = project.devShell;
+
+      # The program and its release bundles for Apple Silicon, built by the hosted macOS workflow. None of the Linux
+      # checks is mirrored here.
+      packages.${darwin} = {
+        inherit (darwinProject.packages) sckw;
+        default = darwinProject.packages.sckw;
+        darwin-release-artifacts = darwinRelease { };
+        darwin-dev-homebrew-artifacts = darwinRelease { development = true; };
+      };
     };
 }

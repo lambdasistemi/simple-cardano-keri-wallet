@@ -87,6 +87,8 @@ jobs:
         with:
           name: linux-artifacts
           path: artifacts
+      - name: The checksums verify the downloaded bytes
+        run: cd artifacts && sha256sum --check --strict *.SHA256SUMS
       - uses: paolino/dev-assets/linux-install-test@03598aca12f569acb7c21556806b16887272634b
         with:
           artifacts-dir: artifacts

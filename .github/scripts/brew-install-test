@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The program installed the way a macOS user installs it, on a machine without Nix: Homebrew installs the formula, its
+# own test passes, and the program answers the version and the help of each command.
+#
+# The environment holds
+#   FORMULA  the formula to install, sckw or sckw-dev
+#   TARBALL  with a pull request: the tarball just built, which the formula is made to name instead of its release
+#   FILE     with a pull request: the generated formula file
+#   BANNER   what `sckw --version` must print
+set -euo pipefail
+
+formula="${FORMULA:?the formula is needed}"
+banner="${BANNER:?the banner is needed}"
+tap=lambdasistemi/tap
+
+! command -v nix > /dev/null || { echo "this machine has Nix" >&2; exit 1; }
+[ ! -e /nix ] || { echo "this machine has /nix" >&2; exit 1; }
+
+# Homebrew refuses a formula of a tap it was not told to trust.
+export HOMEBREW_NO_REQUIRE_TAP_TRUST=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+brew trust "$tap" 2> /dev/null || true
+
+brew untap "$tap" 2> /dev/null || true
+brew tap "$tap" "https://github.com/lambdasistemi/homebrew-tap.git"
+
+if [ -n "${TARBALL:-}" ]; then
+  # Nothing is published yet: the formula of the tap is replaced, in this machine's copy, by the generated one with the
+  # address of the tarball changed to the file.
+  directory="$(brew --repo "$tap")/Formula"
+  mkdir -p "$directory"
+  awk -v url="  url \"file://$TARBALL\"" '/^[[:space:]]*url "/ { print url; next } { print }' "${FILE:?the formula file is needed}" > "$directory/$formula.rb"
+fi
+
+brew install "$tap/$formula"
+brew test "$tap/$formula"
+
+[ "$(sckw --version)" = "$banner" ]
+sckw --help | grep -F -- "$banner" > /dev/null
+sckw balance --help | grep -F -- --koios-url > /dev/null
+sckw pay --help | grep -F -- --passphrase-fd > /dev/null
+
+# What the program loads is the system's or its own folder's.
+folder="$(brew --prefix "$formula")"
+otool -L "$folder/libexec/runtime/node"
+! otool -L "$folder/libexec/runtime/node" | grep -F /nix/ > /dev/null
+echo "$formula installed and answers: $banner"

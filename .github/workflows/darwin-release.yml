@@ -1,0 +1,146 @@
+name: Darwin Release
+
+# Builds the macOS tarball and the Homebrew formula of the program, proves them with Homebrew on a machine without Nix,
+# and publishes them. A pull request builds and tests and publishes nothing. A publication is a dispatch with the tag of
+# the release: the release planner makes it when release-please creates a release or a person pushes a pre-release tag.
+# A release updates the formula sckw of the tap; a pre-release updates sckw-dev and never sckw.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/darwin-release.yml"
+      - ".github/scripts/release-mode"
+      - ".github/scripts/brew-install-test"
+      - "flake.nix"
+      - "flake.lock"
+      - "nix/**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to publish, v<X.Y.Z> or v<X.Y.Z>-rc.<N>"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: darwin-release-${{ github.event.pull_request.number || inputs.tag }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and publish
+    runs-on: macos-14
+    permissions:
+      contents: write
+    outputs:
+      mode: ${{ steps.mode.outputs.mode }}
+      banner: ${{ steps.mode.outputs.banner }}
+      formula: ${{ steps.formula.outputs.name }}
+      artifact_name: ${{ steps.bundle.outputs.artifact-name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.iog.io https://paolino.cachix.org
+            extra-trusted-public-keys = hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ= paolino.cachix.org-1:ecmgO3CXdgSWA2cHlm4srknd/cLFMLmK3i3NrzeDFaE=
+      - uses: cachix/cachix-action@v17
+        with:
+          name: paolino
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - name: Decide the mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag }}
+        run: .github/scripts/release-mode
+      - name: The formula this mode may update
+        id: formula
+        env:
+          MODE: ${{ steps.mode.outputs.mode }}
+        run: |
+          formula=sckw-dev
+          [ "$MODE" != release ] || formula=sckw
+          echo "name=$formula" >> "$GITHUB_OUTPUT"
+      - name: Mint a token for the tap
+        id: tap-token
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: lambdasistemi
+          repositories: homebrew-tap
+      - name: Build, test and publish the macOS artifacts
+        id: bundle
+        uses: paolino/dev-assets/darwin-homebrew-release@03598aca12f569acb7c21556806b16887272634b
+        with:
+          mode: ${{ steps.mode.outputs.mode == 'release' && 'release' || 'dev-homebrew' }}
+          tag: ${{ steps.mode.outputs.tag }}
+          publish: ${{ steps.mode.outputs.mode == 'release' && 'yes' || 'no' }}
+          update-tap: "yes"
+          release-package: darwin-release-artifacts
+          dev-package: darwin-dev-homebrew-artifacts
+          release-formula: sckw.rb
+          dev-formula: sckw-dev.rb
+          release-artifact-name: darwin-release-bundle
+          dev-artifact-name: darwin-dev-homebrew-artifacts
+          tarball-pattern: sckw-*-aarch64-darwin.tar.gz
+          installed-commands: sckw
+          cleanup-formulae: sckw sckw-dev
+          tap-name: lambdasistemi/tap
+          tap-repository: lambdasistemi/homebrew-tap
+          github-token: ${{ github.token }}
+          tap-token: ${{ steps.tap-token.outputs.token }}
+          release-title: sckw ${{ steps.mode.outputs.tag }}
+          dev-release-title: sckw development build
+          tarball-smoke-script: |
+            test "$(sckw --version)" = "${{ steps.mode.outputs.banner }}"
+            sckw --help | grep -F -- "${{ steps.mode.outputs.banner }}" > /dev/null
+            sckw balance --help | grep -F -- --koios-url > /dev/null
+            sckw pay --help | grep -F -- --passphrase-fd > /dev/null
+          brew-smoke-script: |
+            test "$(sckw --version)" = "${{ steps.mode.outputs.banner }}"
+      - name: Attach the tarball and its checksums to the release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.mode.outputs.tag }}
+          MODE: ${{ steps.mode.outputs.mode }}
+          ARTIFACTS: ${{ steps.bundle.outputs.artifact-path }}
+        run: |
+          # release-please made the release of a release; a pre-release is made here, and a pre-release it stays.
+          flags=()
+          [ "$MODE" != pre-release ] || flags=(--prerelease)
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --verify-tag --title "sckw $TAG" --notes "sckw $TAG" "${flags[@]}" \
+            || gh release view "$TAG" > /dev/null
+          gh release upload "$TAG" --clobber "$ARTIFACTS"/sckw-*-aarch64-darwin.tar.gz "$ARTIFACTS"/sckw-*-aarch64-darwin.SHA256SUMS
+
+  # A runner of GitHub has no Nix: Homebrew installs the formula and the program runs.
+  install:
+    name: Install through Homebrew without Nix
+    needs: build
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: bundle
+      - name: Install and run
+        env:
+          FORMULA: ${{ needs.build.outputs.formula }}
+          BANNER: ${{ needs.build.outputs.banner }}
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            TARBALL="$(ls "$PWD"/bundle/sckw-*-aarch64-darwin.tar.gz)" FILE="$PWD/bundle/$FORMULA.rb" .github/scripts/brew-install-test
+          else
+            .github/scripts/brew-install-test
+          fi
