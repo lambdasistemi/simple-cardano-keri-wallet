@@ -22,15 +22,9 @@ export type CheckpointState =
 
 const hash = (bytes: Uint8Array): string => hex(blake2b(bytes, { dkLen: 32 }));
 
-/**
- * The policy and the name of the asset the identity's checkpoint holds. The name is the hash of the serialised
- * preimage of the registry's state token (the seed) and then of the registry token and the identifier, as the
- * consumer rule of the pinned release writes them.
- */
-export const representativeAsset = (
-  parameters: WalletParameters,
-): { policy: string; name: string } => {
-  const state = hash(
+/** The registry's name: the hash of the serialised preimage of its state token, the seed and the release's application policy. */
+export const registryName = (parameters: WalletParameters): string =>
+  hash(
     encodePlutusData(
       constr(
         0,
@@ -39,9 +33,20 @@ export const representativeAsset = (
           fromHex(parameters.seed.transactionId),
           BigInt(parameters.seed.index),
         ),
+        fromHex(parameters.applicationPolicy),
       ),
     ),
   );
+
+/**
+ * The policy and the name of the asset the identity's checkpoint holds. The name is the hash of the serialised
+ * preimage of the registry's state token (the seed and the release's application policy) and then of the registry token and the identifier, as the
+ * consumer rule of the pinned release writes them.
+ */
+export const representativeAsset = (
+  parameters: WalletParameters,
+): { policy: string; name: string } => {
+  const state = registryName(parameters);
   const name = hash(
     encodePlutusData(
       constr(

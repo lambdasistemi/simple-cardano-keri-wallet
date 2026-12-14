@@ -334,3 +334,58 @@ test("the passphrase is the first line of the descriptor: a writer that keeps it
     await server.close();
   }
 });
+
+// The three settings the wallet's address depends on besides the checkpoint's: the application policy of the registry's
+// release, the attestation policy and the attestation window in minutes. Each is refused before any request.
+const refusedBeforeAnyRequest = async (
+  changes: Record<string, unknown>,
+  expected: RegExp,
+): Promise<void> => {
+  const dir = folder({
+    "singular.json": { "koios-url": "http://127.0.0.1:9", "network-magic": 1 },
+    "sckw.json": walletFile(changes),
+  });
+  const run = await sckw(["balance"], { cwd: dir });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, expected);
+  assert.doesNotMatch(run.stderr, /ECONNREFUSED|fetch failed/);
+};
+
+test("an absent application policy, attestation policy or attestation window is refused naming its key", async () => {
+  for (const key of [
+    "application-policy",
+    "attestation-policy",
+    "attestation-window-minutes",
+  ]) {
+    const { [key]: _absent, ...without } = walletFile() as Record<
+      string,
+      unknown
+    >;
+    const dir = folder({
+      "singular.json": {
+        "koios-url": "http://127.0.0.1:9",
+        "network-magic": 1,
+      },
+      "sckw.json": without,
+    });
+    const run = await sckw(["balance"], { cwd: dir });
+    assert.equal(run.status, 1, key);
+    assert.match(run.stderr, new RegExp(`"${key}"`), key);
+  }
+});
+
+test("a malformed application policy, attestation policy or attestation window is refused before any request", async () => {
+  await refusedBeforeAnyRequest(
+    { "application-policy": "c1".repeat(27) },
+    /"application-policy" is 28 bytes/,
+  );
+  await refusedBeforeAnyRequest(
+    { "attestation-policy": "A7".repeat(28) },
+    /"attestation-policy" is 28 bytes/,
+  );
+  for (const minutes of [0, -1, 1.5, "15"])
+    await refusedBeforeAnyRequest(
+      { "attestation-window-minutes": minutes },
+      /"attestation-window-minutes" is a whole number of minutes, one or more/,
+    );
+});

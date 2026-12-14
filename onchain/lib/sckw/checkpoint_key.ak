@@ -78,13 +78,14 @@ fn current_key(output: Output) -> Option<ByteArray> {
   }
 }
 
-/// The 32 raw bytes of the one current key, when exactly one reference input is a consumable checkpoint
-/// with exactly one current key under an unweighted threshold of one.
+/// The 32 raw bytes of the one current key and the datum of the checkpoint they were read from, when exactly one
+/// reference input is a consumable checkpoint with exactly one current key under an unweighted threshold of one.
+/// The datum is the one the consumer rule authenticated, so whatever is judged against "the checkpoint" is this one.
 pub fn checkpoint_key(
   parameters: Parameters,
   reference_inputs: List<Input>,
   now: Int,
-) -> Option<ByteArray> {
+) -> Option<(ByteArray, Data)> {
   when
     consumable_checkpoints(
       identity.hash,
@@ -98,7 +99,14 @@ pub fn checkpoint_key(
       list.map(reference_inputs, fn(input) { input.output }),
     )
   is {
-    [checkpoint] -> current_key(checkpoint)
+    [checkpoint] ->
+      when current_key(checkpoint) is {
+        Some(key) -> {
+          expect InlineDatum(datum) = checkpoint.datum
+          Some((key, datum))
+        }
+        None -> None
+      }
     _ -> None
   }
 }

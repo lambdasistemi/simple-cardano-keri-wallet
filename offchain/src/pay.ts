@@ -1,6 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import type { Chain, ChainOutput, Evaluation } from "./chain/chain.js";
+import { findAttestation } from "./attestation.js";
 import { checkpointHolder } from "./balance.js";
 import { describeCheckpoint, judgeCheckpoint } from "./checkpoint.js";
 import { bech32Decode } from "./layouts/bech32.js";
@@ -181,11 +182,12 @@ const run = async (
     facts: Facts;
     usable: ReturnType<typeof judgeCheckpoint>;
   }> => {
-    const [params, tip, holder, vaultOutputs] = [
+    const [params, tip, holder, vaultOutputs, attestation] = [
       await chain.parameters(),
       await chain.tip(),
       await checkpointHolder(chain, wallet),
       await chain.outputsAt(vaultAddress),
+      await findAttestation(chain, parameters.attestationPolicy),
     ];
     const usable = judgeCheckpoint(holder, parameters, tip.timeMilliseconds);
     return {
@@ -196,6 +198,7 @@ const run = async (
         tip,
         vault: { address: vaultAddress, outputs: vaultOutputs },
         checkpoint: holder as ChainOutput,
+        ...(attestation ? { attestation } : {}),
       },
     };
   };

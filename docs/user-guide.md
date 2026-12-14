@@ -137,18 +137,24 @@ the same address:
   "state-policy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
   "seed": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77#1",
   "checkpoint-credential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
-  "window-milliseconds": 300000
+  "window-milliseconds": 300000,
+  "application-policy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+  "attestation-policy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+  "attestation-window-minutes": 15
 }
 ```
 
-| Key                         | Meaning                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `identifier`                | the identity's qualified identifier                                                                                                                              |
-| `state-policy`              | the registry's state policy, which is also the policy of every representative asset                                                                              |
-| `seed`                      | the output the registry's creation consumed: transaction id, `#`, output index                                                                                   |
-| `checkpoint-credential`     | the script hash of the checkpoint validator; the program refuses to start when the live holder of the identity's representative asset sits at another credential |
-| `window-milliseconds`       | how long a checkpoint must have lived before a payment may rely on it                                                                                            |
-| `stake-key`, `stake-script` | optional: a stake part for the wallet address                                                                                                                    |
+| Key                          | Meaning                                                                                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identifier`                 | the identity's qualified identifier                                                                                                                              |
+| `state-policy`               | the registry's state policy, which is also the policy of every representative asset                                                                              |
+| `seed`                       | the output the registry's creation consumed: transaction id, `#`, output index                                                                                   |
+| `checkpoint-credential`      | the script hash of the checkpoint validator; the program refuses to start when the live holder of the identity's representative asset sits at another credential |
+| `window-milliseconds`        | how long a checkpoint must have lived before a payment may rely on it                                                                                            |
+| `application-policy`         | the application policy of the registry's release: the registry's name is the hash of the seed together with it (28 bytes in lowercase hexadecimal)               |
+| `attestation-policy`         | the freshness attestation policy of the registry, as `ckeri attestation publish` and `read` print it (`policy-id`)                                               |
+| `attestation-window-minutes` | how many minutes after the instant an attestation states a payment may still rely on it; one or more                                                             |
+| `stake-key`, `stake-script`  | optional: a stake part for the wallet address                                                                                                                    |
 
 A missing setting is refused in one line that names the flag, the variable and the key that would give it. The settings of
 `singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_KOIOS_TOKEN_FILE`, `SINGULAR_NETWORK_MAGIC`,

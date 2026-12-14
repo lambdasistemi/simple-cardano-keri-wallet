@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import type { ChainOutput } from "../src/chain/chain.js";
+import { attestedAt } from "../src/attestation.js";
 import { judgeCheckpoint } from "../src/checkpoint.js";
 import { fromHex, hex } from "../src/layouts/bytes.js";
 import { encodeKey } from "../src/layouts/cesr.js";
@@ -36,6 +37,7 @@ import {
   parameters,
   wallet,
   walletAddress,
+  checkpointAsset,
   type World,
   type WorldChanges,
 } from "./support/world.js";
@@ -78,11 +80,11 @@ const factsOf = async (
   checkpoint?: ChainOutput,
 ): Promise<Facts> => {
   const vaultAddress = await independentVaultAddress();
-  const asset = {
-    policy: "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
-    name: "9e3c09556968fe1b0d7efc47bfdedbe17f909210ae9effa75205163593f8fe46",
-  };
+  const asset = checkpointAsset;
   const [holder] = await world.chain.holdersOf(asset.policy, asset.name);
+  const [attestation] = await world.chain.holdersOfPolicy(
+    parameters.attestationPolicy,
+  );
   return {
     wallet: wallet(),
     chain: await world.chain.parameters(),
@@ -92,6 +94,7 @@ const factsOf = async (
       outputs: await world.chain.outputsAt(vaultAddress),
     },
     checkpoint: checkpoint ?? holder!,
+    ...(attestation ? { attestation } : {}),
   };
 };
 
@@ -393,7 +396,7 @@ test("the signed payment the program builds is accepted by the compiled script",
     (i) => `${i.transaction_id().to_hex()}#${i.index()}` === referenceOf(spent),
   );
   assert.equal(walletInputs.length, 1);
-  assert.equal(body.reference_inputs()?.len(), 1);
+  assert.equal(body.reference_inputs()?.len(), 2);
   assert.ok(
     body.script_data_hash(),
     "a script transaction carries the hash of its script data",
@@ -429,6 +432,66 @@ test("the fee covers the size of the signed transaction and the cost of the scri
     BigInt(tx.body().fee().to_str()) >= minimum,
     `fee ${tx.body().fee().to_str()} below ${minimum}`,
   );
+});
+
+test("the payment reads the attestation as a reference input, ends its validity inside the attestation's window, and neither spends nor burns it", async () => {
+  const world = await worldOf();
+  const facts = await factsOf(world);
+  const { spent, amount, text } = await spentOf(world);
+  const unsigned = buildPayment(
+    facts,
+    spent,
+    { to: destination, amount },
+    owner.sign(text),
+  );
+  const attestation = facts.attestation!;
+  const stated = attestedAt(attestation)!;
+  const body = C.Transaction.from_hex(unsigned.hex).body();
+  const references = Array.from(
+    { length: body.reference_inputs()!.len() },
+    (_, i) =>
+      referenceOf({
+        reference: inputRef(body.reference_inputs()!.get(i)),
+      } as ChainOutput),
+  );
+  assert.ok(
+    references.includes(referenceOf(attestation)),
+    "the attestation is a reference input",
+  );
+  const inputs = Array.from({ length: body.inputs().len() }, (_, i) =>
+    referenceOf({ reference: inputRef(body.inputs().get(i)) } as ChainOutput),
+  );
+  assert.ok(
+    !inputs.includes(referenceOf(attestation)),
+    "the attestation is not spent",
+  );
+  const deadline = stated + parameters.attestationWindowMinutes * 60_000;
+  assert.ok(
+    Date.parse(unsigned.validUntilTime) <= deadline,
+    `valid until ${unsigned.validUntilTime}, past the attestation's deadline ${new Date(deadline).toISOString()}`,
+  );
+  assert.ok(
+    Date.parse(unsigned.validUntilTime) > deadline - 2_000,
+    "the validity ends at the deadline, the latest the script allows",
+  );
+  assert.equal(body.mint(), undefined, "nothing is burnt");
+});
+
+test("without the attestation the compiled script refuses the same payment, and with it accepts: the attestation is what the script asks for", async () => {
+  const world = await worldOf();
+  const facts = await factsOf(world);
+  const { spent, amount, text } = await spentOf(world);
+  const { attestation: _read, ...without } = facts;
+  const build = (f: typeof facts) =>
+    buildPayment(f, spent, { to: destination, amount }, owner.sign(text));
+  assert.equal((await evaluate(world, build(facts).hex)).ok, true);
+  refusedByValidator(await evaluate(world, build(without).hex));
+});
+
+// the position of a transaction input, as a reference
+const inputRef = (i: C.TransactionInput) => ({
+  transactionId: i.transaction_id().to_hex(),
+  index: i.index(),
 });
 
 const refusedByValidator = (
@@ -518,6 +581,8 @@ const withSecondSignedSpend = (
   if (dataHash) rebuilt.set_script_data_hash(dataHash);
   const start = body.validity_start_interval_bignum();
   if (start) rebuilt.set_validity_start_interval_bignum(start);
+  const ttl = body.ttl_bignum();
+  if (ttl) rebuilt.set_ttl(ttl);
   const witnesses = tx.witness_set();
   const firstRedeemer = witnesses.redeemers()!.get(0);
   const redeemers = C.Redeemers.new();
@@ -583,6 +648,18 @@ test("two wallet outputs each signed for on its own are accepted one at a time a
     signature: owner.sign(textOf(second)),
     amount,
   });
+  // the rule named is the only one broken: the rebuilt body keeps the finite upper bound and the attestation reference
+  const bodyOf = (hex: string) => C.Transaction.from_hex(hex).body();
+  assert.equal(
+    bodyOf(together).ttl_bignum()?.to_str(),
+    bodyOf(alone(spent).hex).ttl_bignum()?.to_str(),
+    "the upper bound survives the rebuild",
+  );
+  assert.equal(
+    bodyOf(together).reference_inputs()?.len(),
+    bodyOf(alone(spent).hex).reference_inputs()?.len(),
+    "the attestation reference survives the rebuild",
+  );
   refusedByValidator(await evaluate(world, together));
 });
 
@@ -790,6 +867,11 @@ test("one approval over one output: a transaction that spends two wallet outputs
     "the control: the one spend alone is accepted",
   );
   const together = withSecondSignedSpend(alone.hex, spent, second, undefined);
+  assert.equal(
+    C.Transaction.from_hex(together).body().ttl_bignum()?.to_str(),
+    C.Transaction.from_hex(alone.hex).body().ttl_bignum()?.to_str(),
+    "the upper bound survives the rebuild",
+  );
   const verdict = await evaluate(world, together);
   refusedByValidator(verdict);
   // the spend that fails is the first, the one whose text and signature are exactly those the owner approved: the only thing

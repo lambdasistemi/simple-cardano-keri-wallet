@@ -1,12 +1,18 @@
 //// The wallet script, run as the ledger runs it: a signed spend, a merge, and every refusal the
 //// specification names. Each refusal sits beside the accepting case it is a mutation of.
 
+use aiken/builtin
 use aiken/collection/list
+use aiken/interval.{Finite, Interval, IntervalBound}
 use aiken/primitive/bytearray
 use cardano/address.{Address, Script}
 use cardano/assets
 use cardano/transaction.{
-  DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference,
+  DatumHash, InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  ValidityRange,
+}
+use cardano_keri/freshness.{
+  Attestation, Keys, PresentedAttestation, attestation_domain, attestation_name,
 }
 use sckw/fixture.{Scenario}
 use sckw/parameters.{Parameters}
@@ -826,7 +832,18 @@ test every_refused_checkpoint_refuses_the_signed_spend() {
     list.length(refused) >= 20,
     list.all(
       refused,
-      fn(case) { !accepts(Scenario { ..base, references: case.2nd }) },
+      fn(case) {
+        // beside each is a fresh attestation of that checkpoint's own state, so that the checkpoint rule it breaks is what refuses
+        !accepts(
+          Scenario {
+            ..base,
+            references: list.concat(
+              case.2nd,
+              [fixture.attestation_beside(base.parameters, case.2nd)],
+            ),
+          },
+        )
+      },
     ),
   }
 }
@@ -859,6 +876,469 @@ test the_other_registries_checkpoint_does_not_authorise_the_payment() {
       },
     ),
   }
+}
+
+// ====================================================== the signed spend: the freshness attestation
+
+fn first_vector() -> TextVector {
+  expect [v, ..] = published()
+  v
+}
+
+fn base() -> Scenario {
+  fixture.signed(first_vector())
+}
+
+fn has_token(input: Input, policy: ByteArray, name: ByteArray) -> Bool {
+  assets.quantity_of(input.output.value, policy, name) > 0
+}
+
+test a_fresh_attestation_is_read_as_a_reference_input_and_never_spent_or_burnt() {
+  let s = base()
+  let p = s.parameters
+  let name = attestation_name(fixture.good_facts(p))
+  let transaction = fixture.transaction(s)
+  and {
+    accepts(s),
+    list.any(
+      transaction.reference_inputs,
+      fn(input) { has_token(input, p.attestation_policy, name) },
+    ),
+    !list.any(
+      transaction.inputs,
+      fn(input) { has_token(input, p.attestation_policy, name) },
+    ),
+    transaction.mint == assets.zero,
+  }
+}
+
+test one_attestation_serves_every_published_spend() {
+  let base_references = base().references
+  let all = published()
+  and {
+    list.length(all) >= 6,
+    list.all(
+      all,
+      fn(v) {
+        accepts(Scenario { ..fixture.signed(v), references: base_references })
+      },
+    ),
+  }
+}
+
+test an_attestation_spent_as_an_input_is_not_read() {
+  let s = base()
+  let p = s.parameters
+  let at = fixture.attestation_reference(p, fixture.good_facts(p))
+  and {
+    accepts(s),
+    !accepts(
+      Scenario {
+        ..fixture.without_attestation(s),
+        inputs: list.concat(s.inputs, [at]),
+      },
+    ),
+  }
+}
+
+test a_signed_spend_without_an_attestation_is_refused() {
+  every_vector_refuses(fn(_v, s) { fixture.without_attestation(s) })
+}
+
+test a_token_of_another_policy_is_no_attestation() {
+  every_vector_refuses(
+    fn(_v, s) {
+      let p = s.parameters
+      let elsewhere = Parameters { ..p, attestation_policy: p.state_policy }
+      fixture.with_attestation_output(
+        s,
+        fixture.attestation_output(elsewhere, fixture.good_facts(p)),
+      )
+    },
+  )
+}
+
+fn replacement(position: Int) -> Data {
+  if position == 0 {
+    builtin.b_data("cardano-keri/freshness-attestation/v2")
+  } else if position == 1 || position == 2 || position == 4 {
+    builtin.b_data(#"00")
+  } else if position == 6 || position == 7 {
+    builtin.constr_data(
+      0,
+      [builtin.list_data([builtin.b_data(#"01")]), fixture.threshold(1)],
+    )
+  } else {
+    builtin.i_data(7777)
+  }
+}
+
+test every_field_of_the_datum_is_bound_to_the_name_of_the_token() {
+  let s = base()
+  let p = s.parameters
+  let facts = fixture.good_facts(p)
+  let name = attestation_name(facts)
+  // the control: a field replaced by its own value is the same datum, and is accepted
+  let same = fixture.facts_with_field(
+    facts,
+    3,
+    builtin.i_data(facts.attestation.s),
+  )
+  and {
+    fixture.facts_fields == 10,
+    accepts(
+      fixture.with_attestation_output(
+        s,
+        fixture.token_output(p, name, InlineDatum(same)),
+      ),
+    ),
+    list.all(
+      list.range(0, fixture.facts_fields - 1),
+      fn(position) {
+        let datum = fixture.facts_with_field(
+          facts,
+          position,
+          replacement(position),
+        )
+        !accepts(
+          fixture.with_attestation_output(
+            s,
+            fixture.token_output(p, name, InlineDatum(datum)),
+          ),
+        )
+      },
+    ),
+  }
+}
+
+test a_datum_with_another_domain_tag_is_refused_though_both_its_own_token_and_the_released_one_are_held() {
+  let s = base()
+  let p = s.parameters
+  let datum = fixture.facts_with_field(
+    fixture.good_facts(p),
+    0,
+    builtin.b_data("cardano-keri/freshness-attestation/v2"),
+  )
+  let own_name = builtin.blake2b_256(builtin.serialise_data(datum))
+  let released = attestation_name(fixture.good_facts(p))
+  let right_tag = fixture.facts_with_field(
+    fixture.good_facts(p),
+    0,
+    builtin.b_data(attestation_domain),
+  )
+  let holding_both = Output {
+    ..fixture.token_output(p, own_name, InlineDatum(datum)),
+    value: fixture.token_output(p, own_name, InlineDatum(datum)).value
+      |> assets.add(p.attestation_policy, released, 1),
+  }
+  and {
+    // the control: the same minting with the right tag is accepted
+    accepts(
+      fixture.with_attestation_output(
+        s,
+        fixture.token_output(p, released, InlineDatum(right_tag)),
+      ),
+    ),
+    attestation_domain == "cardano-keri/freshness-attestation/v1",
+    // both names held by the one output: the released name is there, so only the tag of the datum refuses
+    !accepts(fixture.with_attestation_output(s, holding_both)),
+  }
+}
+
+test the_token_and_the_datum_must_be_in_the_same_output() {
+  let s = base()
+  let p = s.parameters
+  let facts = fixture.good_facts(p)
+  let name = attestation_name(facts)
+  // one output holds another token of the policy and the right datum, another holds the right token with no datum
+  let datum_holder = fixture.token_output(
+    p,
+    #"01",
+    InlineDatum(builtin.i_data(0)),
+  )
+  let datum_holder = Output {
+    ..datum_holder,
+    datum: InlineDatum(
+      fixture.facts_with_field(facts, 3, builtin.i_data(facts.attestation.s)),
+    ),
+  }
+  let token_holder = fixture.token_output(p, name, NoDatum)
+  let checkpoint = fixture.reference(0, fixture.good_checkpoint())
+  and {
+    accepts(s),
+    !accepts(
+      Scenario {
+        ..s,
+        references: [
+          checkpoint,
+          fixture.reference(1, datum_holder),
+          fixture.reference(2, token_holder),
+        ],
+      },
+    ),
+  }
+}
+
+test an_attestation_whose_datum_is_not_inline_is_refused() {
+  let s = base()
+  let p = s.parameters
+  let name = attestation_name(fixture.good_facts(p))
+  and {
+    accepts(s),
+    !accepts(
+      fixture.with_attestation_output(s, fixture.token_output(p, name, NoDatum)),
+    ),
+    !accepts(
+      fixture.with_attestation_output(
+        s,
+        fixture.token_output(p, name, DatumHash(name)),
+      ),
+    ),
+  }
+}
+
+fn other_state(
+  position: Int,
+  facts: PresentedAttestation,
+) -> PresentedAttestation {
+  let a = facts.attestation
+  when position is {
+    0 -> PresentedAttestation { ..facts, registry: #"00" }
+    1 -> PresentedAttestation { ..facts, aid: fixture.other_identifier() }
+    2 ->
+      PresentedAttestation {
+        ..facts,
+        attestation: Attestation { ..a, ee: a.ee + 1 },
+      }
+    3 ->
+      PresentedAttestation {
+        ..facts,
+        attestation: Attestation { ..a, k: Keys { ..a.k, digests: [#"01"] } },
+      }
+    4 ->
+      PresentedAttestation {
+        ..facts,
+        attestation: Attestation {
+          ..a,
+          k: Keys { ..a.k, threshold: fixture.threshold(2) },
+        },
+      }
+    5 ->
+      PresentedAttestation {
+        ..facts,
+        attestation: Attestation { ..a, n: Keys { ..a.n, digests: [#"01"] } },
+      }
+    _ ->
+      PresentedAttestation {
+        ..facts,
+        attestation: Attestation {
+          ..a,
+          n: Keys { ..a.n, threshold: fixture.threshold(2) },
+        },
+      }
+  }
+}
+
+test an_attestation_minted_for_another_state_is_refused_for_each_part_of_the_state() {
+  let s = base()
+  let p = s.parameters
+  let facts = fixture.good_facts(p)
+  and {
+    // the control: the same facts, minted the same way, are accepted
+    accepts(
+      fixture.with_attestation_output(s, fixture.attestation_output(p, facts)),
+    ),
+    list.all(
+      list.range(0, 6),
+      fn(position) {
+        let other = other_state(position, facts)
+        other != facts && !accepts(
+          fixture.with_attestation_output(
+            s,
+            fixture.attestation_output(p, other),
+          ),
+        )
+      },
+    ),
+  }
+}
+
+test an_attestation_made_before_the_checkpoint_advanced_is_refused() {
+  let s = base()
+  let p = s.parameters
+  let advanced = fixture.live_datum_at(
+    p.identifier,
+    2,
+    fixture.born_at,
+    False,
+    False,
+    fixture.signer_keys(),
+  )
+  let moved = Scenario {
+    ..s,
+    references: [
+      fixture.reference(0, fixture.checkpoint_with(advanced, 1)),
+      fixture.attestation_reference(p, fixture.good_facts(p)),
+    ],
+  }
+  let current = Scenario {
+    ..s,
+    references: [
+      fixture.reference(0, fixture.checkpoint_with(advanced, 1)),
+      fixture.attestation_reference(
+        p,
+        fixture.facts_of(p, advanced, fixture.attested_at()),
+      ),
+    ],
+  }
+  and {
+    accepts(current),
+    !accepts(moved),
+  }
+}
+
+test the_attestation_is_judged_against_the_authenticated_checkpoint_and_not_a_lookalike() {
+  let s = base()
+  let p = s.parameters
+  let advanced = fixture.live_datum_at(
+    p.identifier,
+    2,
+    fixture.born_at,
+    False,
+    False,
+    fixture.signer_keys(),
+  )
+  // the authenticated checkpoint is the advanced one; a lookalike with the datum the attestation names sits beside it,
+  // at no checkpoint address and holding no representative asset
+  let lookalike = Output {
+    ..fixture.checkpoint_with(fixture.good_datum(), 0),
+    address: fixture.wallet(),
+  }
+  let beside = fn(facts) {
+    Scenario {
+      ..s,
+      references: [
+        fixture.reference(0, fixture.checkpoint_with(advanced, 1)),
+        fixture.reference(2, lookalike),
+        fixture.attestation_reference(p, facts),
+      ],
+    }
+  }
+  and {
+    // the control: an attestation of the advanced state is accepted with the same lookalike beside it
+    accepts(beside(fixture.facts_of(p, advanced, fixture.attested_at()))),
+    !accepts(beside(fixture.good_facts(p))),
+  }
+}
+
+test an_attestation_is_accepted_until_its_window_ends_and_refused_after() {
+  let all = published()
+  and {
+    list.length(all) >= 6,
+    list.all(
+      all,
+      fn(v) {
+        let s = fixture.signed(v)
+        let deadline = fixture.deadline(s.parameters)
+        and {
+          accepts(Scenario { ..s, upper_bound: Some(deadline - 1) }),
+          accepts(Scenario { ..s, upper_bound: Some(deadline) }),
+          !accepts(Scenario { ..s, upper_bound: Some(deadline + 1) }),
+          !accepts(Scenario { ..s, upper_bound: Some(deadline + 600_000) }),
+        }
+      },
+    ),
+  }
+}
+
+fn accepts_in(s: Scenario, range: ValidityRange) -> Bool {
+  wallet.wallet.spend(
+    s.parameters,
+    None,
+    s.redeemer,
+    s.own,
+    Transaction { ..fixture.transaction(s), validity_range: range },
+  )
+}
+
+fn up_to(upper: Int, inclusive: Bool) -> ValidityRange {
+  Interval {
+    lower_bound: IntervalBound {
+      bound_type: Finite(fixture.now()),
+      is_inclusive: True,
+    },
+    upper_bound: IntervalBound {
+      bound_type: Finite(upper),
+      is_inclusive: inclusive,
+    },
+  }
+}
+
+test an_exclusive_upper_bound_counts_one_instant_earlier() {
+  let s = base()
+  let deadline = fixture.deadline(s.parameters)
+  and {
+    accepts_in(s, up_to(deadline, True)),
+    !accepts_in(s, up_to(deadline + 1, True)),
+    accepts_in(s, up_to(deadline + 1, False)),
+    !accepts_in(s, up_to(deadline + 2, False)),
+  }
+}
+
+test a_transaction_without_a_finite_upper_bound_is_refused() {
+  every_vector_refuses(fn(_v, s) { Scenario { ..s, upper_bound: None } })
+}
+
+test the_window_is_counted_in_minutes_of_the_parameters() {
+  let s = base()
+  let p = s.parameters
+  list.all(
+    [1, 2, 15, 60],
+    fn(minutes) {
+      let narrow = Scenario {
+        ..s,
+        parameters: Parameters { ..p, attestation_window: minutes },
+      }
+      let edge = fixture.attested_at() + minutes * 60_000
+      and {
+        accepts(Scenario { ..narrow, upper_bound: Some(edge) }),
+        !accepts(Scenario { ..narrow, upper_bound: Some(edge + 1) }),
+      }
+    },
+  )
+}
+
+test an_attestation_of_no_witnesses_is_accepted_the_wallet_asks_for_no_minimum() {
+  let s = base()
+  let p = s.parameters
+  let facts = fixture.good_facts(p)
+  let none = PresentedAttestation {
+    ..facts,
+    attestation: Attestation { ..facts.attestation, count: 0 },
+  }
+  accepts(
+    fixture.with_attestation_output(s, fixture.attestation_output(p, none)),
+  )
+}
+
+test a_merge_needs_no_attestation_and_no_upper_bound() {
+  let m = fixture.merge(3, 5_000_000)
+  and {
+    m.references == [],
+    m.upper_bound == None,
+    accepted_by_every_input(m),
+  }
+}
+
+test a_merge_does_not_read_a_stale_attestation() {
+  let m = fixture.merge(2, 5_000_000)
+  let p = m.parameters
+  let stale = Scenario {
+    ..m,
+    references: [fixture.attestation_reference(p, fixture.good_facts(p))],
+    upper_bound: Some(fixture.deadline(p) + 1),
+  }
+  accepted_by_every_input(stale)
 }
 
 // ====================================================== the merge
@@ -1236,6 +1716,7 @@ fn merge_of(spec: MergeSpec) -> Scenario {
       [back]
     },
     lower_bound: None,
+    upper_bound: None,
     redeemer: Merge,
   }
 }

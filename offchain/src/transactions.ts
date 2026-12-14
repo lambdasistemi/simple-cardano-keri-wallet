@@ -1,6 +1,7 @@
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import { blake2b } from "@noble/hashes/blake2b";
 import type { ChainOutput, ChainParameters, Tip } from "./chain/chain.js";
+import { attestedAt } from "./attestation.js";
 import { fromHex, hex } from "./layouts/bytes.js";
 import { encodePlutusData } from "./layouts/plutus-data.js";
 import { redeemer as redeemerData } from "./layouts/redeemer.js";
@@ -29,6 +30,8 @@ export type Facts = {
   vault: { address: string; outputs: ChainOutput[] };
   /** The output that holds the representative asset, spent by nobody and read as a reference input. */
   checkpoint: ChainOutput;
+  /** The output that carries an attestation of the checkpoint's state, read as a reference input: no spend needs to spend or burn it. */
+  attestation?: ChainOutput;
 };
 
 /** A transaction before the vault signs it. */
@@ -207,9 +210,32 @@ const fundFromVault = (builder: C.TransactionBuilder, facts: Facts): void => {
   }
 };
 
-const finish = (builder: C.TransactionBuilder, facts: Facts): C.Transaction => {
+/**
+ * The last slot a transaction can be included at: the validity window, and when an attestation is read, no later than the instant
+ * it stays good for (the instant it states plus the wallet's window in minutes).
+ */
+const lastSlot = (facts: Facts, readsAttestation: boolean): number => {
+  const window = facts.tip.slot + validityWindowSlots;
+  const stated =
+    facts.attestation === undefined || !readsAttestation
+      ? undefined
+      : attestedAt(facts.attestation);
+  if (stated === undefined) return window;
+  const deadline =
+    stated + facts.wallet.parameters.attestationWindowMinutes * 60_000;
+  return Math.min(
+    window,
+    facts.tip.slot + Math.floor((deadline - facts.tip.timeMilliseconds) / 1000),
+  );
+};
+
+const finish = (
+  builder: C.TransactionBuilder,
+  facts: Facts,
+  readsAttestation = false,
+): C.Transaction => {
   builder.set_validity_start_interval_bignum(big(facts.tip.slot));
-  builder.set_ttl_bignum(big(facts.tip.slot + validityWindowSlots));
+  builder.set_ttl_bignum(big(lastSlot(facts, readsAttestation)));
   builder.calc_script_data_hash(costModels(facts.chain));
   builder.add_change_if_needed(C.Address.from_bech32(facts.vault.address));
   return builder.build_tx();
@@ -299,8 +325,10 @@ export const buildPayment = (
       ),
     );
   builder.add_reference_input(inputOf(facts.checkpoint));
+  if (facts.attestation !== undefined)
+    builder.add_reference_input(inputOf(facts.attestation));
   fundFromVault(builder, facts);
-  return unsignedOf(finish(builder, facts), facts, {
+  return unsignedOf(finish(builder, facts, true), facts, {
     paymentIndex: 0,
     ...(change ? { changeIndex: 1 } : {}),
   });

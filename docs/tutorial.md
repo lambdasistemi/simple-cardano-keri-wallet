@@ -20,19 +20,19 @@ The programs and what each is for:
 
 ## The versions this page was run with
 
-The page was run once on preprod with the set of the `wallet-0.2.0` tag, which exists in three repositories:
+The shell of this page is built from the `cardano-keri` commit that the wallet's flake pins until the release that ships the freshness attestation, and from the `singular` commit that `cardano-keri` commit pins. The page was last rehearsed end to end on preprod with the set of the `wallet-0.2.0` tag; the transcript of that run is kept under `docs/evidence`, and the rehearsal is repeated with the release.
 
-| Repository                   | Tag            | Commit                                     | Program       |
-| ---------------------------- | -------------- | ------------------------------------------ | ------------- |
-| `simple-cardano-keri-wallet` | `wallet-0.2.0` | `ea53f07e10471af997ab60d31a6e8a753faa360b` | `sckw` 0.2.0  |
-| `cardano-keri`               | `wallet-0.2.0` | `b4cc5fc9385fbbb2377248a8f935fcba622b0bb1` | `ckeri` 0.6.0 |
-| `singular`                   | `wallet-0.2.0` | `7d2baa05343f1dbd8b46176dc84f86729654118e` | `singular`    |
+| Repository                   | Reference | Commit                                     | Program        |
+| ---------------------------- | --------- | ------------------------------------------ | -------------- |
+| `simple-cardano-keri-wallet` | `main`    | the commit of the run                      | `sckw` 0.2.0   |
+| `cardano-keri`               | pinned    | `46a03df447b1e090c6133e491b3601a626a3dbfe` | `ckeri` 0.7.0  |
+| `singular`                   | pinned    | `9607477bd9f70a24d04d847bb428f80e3c19f13b` | `singular` 1.1 |
 
-A shell built from these tags is the tested set; the shell of this page takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. The `singular` binary of this set reports 1.1.0, but it is the commit tagged `wallet-0.2.0`, not the commit of the `v1.1.0` tag. `--version` printed these lines:
+The shell takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. `--version` prints these lines:
 
 ```text
-ckeri 0.6.0
-singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
+ckeri 0.7.0
+singular 1.1.0 (commit 9607477bd9f70a24d04d847bb428f80e3c19f13b)
 sckw 0.2.0 (commit ea53f07)
 ```
 
@@ -93,7 +93,7 @@ nix --version
 
 Make a folder for everything of this page, and enter the shell of the tutorial: one package of the wallet's flake that holds `sckw`, `ckeri`,
 `singular` and the few ordinary tools the page calls, and nothing else. It is taken from `main` until the next release of `sckw`; its `ckeri` and
-`singular` are the ones of the `wallet-0.2.0` tags above.
+`singular` are the ones of the commits above.
 
 ```sh
 mkdir keri-tutorial
@@ -182,7 +182,7 @@ ckeri checkpoint --aid EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
 | If you see                      | What to do                                                                                                                                   |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page                                                             |
-| `registry-predates-attestation` | the shell is not the one of the `wallet-0.2.0` tag: enter it again with the line of this step                                                |
+| `registry-predates-attestation` | the shell is not the one of the pinned commits: enter it again with the line of this step                                                    |
 | a Koios error or a timeout      | the provider is down or slow: run the command again in a minute; if it says too many requests, see "When Koios says too many requests" below |
 
 ### When Koios says too many requests

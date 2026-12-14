@@ -81,6 +81,9 @@ const walletKeys = [
   "seed",
   "checkpoint-credential",
   "window-milliseconds",
+  "application-policy",
+  "attestation-policy",
+  "attestation-window-minutes",
   "stake-key",
   "stake-script",
 ];
@@ -118,7 +121,21 @@ export const walletFile = (
     throw new Refusal(
       `${file}: "window-milliseconds" is a whole number, zero or more`,
     );
-  for (const key of ["state-policy", "checkpoint-credential"])
+  const minutes = need("attestation-window-minutes");
+  if (
+    typeof minutes !== "number" ||
+    !Number.isSafeInteger(minutes) ||
+    minutes < 1
+  )
+    throw new Refusal(
+      `${file}: "attestation-window-minutes" is a whole number of minutes, one or more`,
+    );
+  for (const key of [
+    "state-policy",
+    "checkpoint-credential",
+    "application-policy",
+    "attestation-policy",
+  ])
     if (!hex28.test(text(key)))
       throw new Refusal(
         `${file}: "${key}" is 28 bytes in lowercase hexadecimal`,
@@ -145,6 +162,9 @@ export const walletFile = (
       identifier: text("identifier"),
       checkpointCredential: text("checkpoint-credential"),
       windowMilliseconds: window,
+      applicationPolicy: text("application-policy"),
+      attestationPolicy: text("attestation-policy"),
+      attestationWindowMinutes: minutes,
     },
     ...(stake ? { stake } : {}),
   };

@@ -20,14 +20,22 @@ pub type Parameters {
   checkpoint_credential: ByteArray,
   /// Milliseconds a checkpoint must have lived before it counts.
   window: Int,
+  /// The release's application policy, which is part of the preimage of the registry's name: the name `ckeri` prints for
+  /// the registry is the hash of the seed together with this policy.
+  application_policy: PolicyId,
+  /// The policy of the freshness attestations the wallet reads: the one `ckeri attestation` prints as `policy-id`.
+  attestation_policy: PolicyId,
+  /// Minutes an attestation counts after the instant it states, at least 1.
+  attestation_window: Int,
 }
 
-// The consumer rule reads the release's application policy, application credential and state program only to
-// compare the trusted context with the observed one. Both are this script's own, so they are left empty:
+// The registry's name is the hash of its seed and the release's application policy, so the policy is a parameter: it
+// must give the name the registry has. The consumer rule reads the application credential and the state program
+// only to compare the trusted context with the observed one. Both are this script's own, so they are left empty:
 // they would add bytes and no check.
 fn release(parameters: Parameters) -> PublishedRelease {
   PublishedRelease {
-    application_policy: #"",
+    application_policy: parameters.application_policy,
     application_credential: Script(#""),
     state_program: #"",
     state_policy: parameters.state_policy,

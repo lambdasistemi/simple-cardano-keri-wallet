@@ -4,7 +4,7 @@
 #   check-tutorial.sh PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF              the check
 #   check-tutorial.sh --self-test PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF  the check, and controls that show it can fail
 #
-# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as wallet-0.2.0),
+# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as wallet-0.2.0, or the full text of a commit),
 # SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REF the reference of the
 # sckw the flake builds for the check: its full commit, its release tag, or main (the commit of the sckw line is then the one of the run and is not compared).
 #
@@ -252,12 +252,17 @@ done < <(sed -E '/(^|[^A-Za-z])nix /d; s/`nix [^`]*`//g' "$page" | long_flags_in
 
 # (a registry deployment command is refused by the same judgement as every other command, above)
 
-# the release the page names is the one the flake pins, and every mention of it names that one
-named_releases=$(grep -oE 'wallet-[0-9][0-9A-Za-z.-]*' "$page" | sort -u)
-[[ -n $named_releases ]] || fail "the page names no release tag, and the flake pins $release"
-while IFS= read -r named; do
-  [[ -z $named || $named == "$release" ]] || fail "the page names the release $named, and the flake pins $release"
-done <<<"$named_releases"
+# the release the page names is the one the flake pins. A release is a tag (wallet-0.2.0: every mention of a tag names that one) or, while
+# the flake pins a commit, that commit's full text, which the page must name; the historic tags of earlier rehearsals are then not compared
+if [[ $release =~ ^[0-9a-f]{40}$ ]]; then
+  grep -qE -- "(^|[^0-9a-f])$release([^0-9a-f]|$)" "$page" || fail "the page does not name the commit $release, which the flake pins"
+else
+  named_releases=$(grep -oE 'wallet-[0-9][0-9A-Za-z.-]*' "$page" | sort -u)
+  [[ -n $named_releases ]] || fail "the page names no release tag, and the flake pins $release"
+  while IFS= read -r named; do
+    [[ -z $named || $named == "$release" ]] || fail "the page names the release $named, and the flake pins $release"
+  done <<<"$named_releases"
+fi
 
 # the sckw the page installs is the exact commit the flake built for this check, and no installation follows a branch
 named_revs=$(grep -oE 'simple-cardano-keri-wallet/[^#`[:space:]]+#' "$page" | sort -u)
@@ -351,10 +356,15 @@ if [[ $selftest -eq 1 ]]; then
   control singular-registry-creation 'singular registry create --vault alice.vault' 'registry deployment command'
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
-  control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.6\.0.*$/ckeri 0.0.1/'
+  control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.7\.0.*$/ckeri 0.0.1/'
   control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'
-  control other-release '' "the page names the release wallet-0.5.0" 's#wallet-0\.2\.0#wallet-0.5.0#'
-  control release-with-a-suffix '' "the page names the release wallet-0.2.0-rc.1" 's#wallet-0\.2\.0#wallet-0.2.0-rc.1#'
+  if [[ $release =~ ^[0-9a-f]{40}$ ]]; then
+    control other-release '' "the page does not name the commit $release" "s#$release#0000000000000000000000000000000000000000#"
+    control release-with-a-suffix '' "the page does not name the commit $release" "s#$release#${release}0#"
+  else
+    control other-release '' "the page names the release wallet-0.5.0" 's#wallet-0\.2\.0#wallet-0.5.0#'
+    control release-with-a-suffix '' "the page names the release wallet-0.2.0-rc.1" 's#wallet-0\.2\.0#wallet-0.2.0-rc.1#'
+  fi
   control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#tutorial#simple-cardano-keri-wallet\#tutorial#'
   control sckw-at-another-reference '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#(simple-cardano-keri-wallet/)[^\#]+\##\10000000000000000000000000000000000000000\##'
   if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then

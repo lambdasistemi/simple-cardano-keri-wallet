@@ -236,6 +236,13 @@ const operations: {
     call: (c) => c.holdersOf("00".repeat(28), "00"),
   },
   {
+    name: "holdersOfPolicy",
+    method: "GET",
+    path: /^\/policy_asset_list\?_asset_policy=/,
+    binary: false,
+    call: (c) => c.holdersOfPolicy("00".repeat(28)),
+  },
+  {
     name: "evaluate",
     method: "POST",
     path: /^\/ogmios$/,

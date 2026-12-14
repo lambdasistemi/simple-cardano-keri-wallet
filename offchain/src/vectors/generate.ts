@@ -308,6 +308,9 @@ const preprodParameters: WalletParameters = {
     ).bytes.slice(1),
   ),
   windowMilliseconds: 300_000,
+  applicationPolicy: "c1".repeat(28),
+  attestationPolicy: "a7".repeat(28),
+  attestationWindowMinutes: 15,
 };
 
 const addressCases: {
@@ -331,6 +334,10 @@ const addressCases: {
     parameters: { ...preprodParameters, windowMilliseconds: 0 },
   },
   {
+    id: "preprod-one-minute-attestation-window",
+    parameters: { ...preprodParameters, attestationWindowMinutes: 1 },
+  },
+  {
     id: "mainnet-other-registry",
     parameters: {
       network: 1,
@@ -339,6 +346,9 @@ const addressCases: {
       identifier: `E${"A".repeat(43)}`,
       checkpointCredential: "ab".repeat(28),
       windowMilliseconds: 300_000,
+      applicationPolicy: "c2".repeat(28),
+      attestationPolicy: "a8".repeat(28),
+      attestationWindowMinutes: 60,
     },
   },
 ];
@@ -357,6 +367,9 @@ const walletAddressVectors = (compiledCode: string): string =>
         identifier: c.parameters.identifier,
         checkpointCredential: c.parameters.checkpointCredential,
         windowMilliseconds: c.parameters.windowMilliseconds,
+        applicationPolicy: c.parameters.applicationPolicy,
+        attestationPolicy: c.parameters.attestationPolicy,
+        attestationWindowMinutes: c.parameters.attestationWindowMinutes,
       },
       parametersCbor: hex(encodePlutusData(parametersData(c.parameters))),
       stakePart: c.stake ?? null,

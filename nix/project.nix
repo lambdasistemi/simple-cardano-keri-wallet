@@ -23,6 +23,9 @@ let
     "consumer_checkpoint_datum"
     "consumer_identity_bytes"
     "base64url"
+    # The consumer check of the attestation a signed spend reads, and the verdict rows of the release that run on it.
+    "freshness"
+    "freshness_vectors"
     # The release's published vectors and what they run on: the corpus of consumer rows, the identity vectors
     # and the datum vectors, each with the module that checks it.
     "consumer_table_interpretation"
@@ -112,6 +115,48 @@ let
             esac
           done
         } > $out/lib/sckw/corpus_tests.ak
+
+        # The verdict rows of the release's freshness vectors, the rows read out of the module itself: each runs
+        # through the wallet's check when its recorded verdict stays the verdict under the wallet's requirement
+        # (sckw/freshness_conformance says which), and the selection can never be empty or total.
+        vectors_module=$out/lib/cardano_keri/freshness_vectors.ak
+        fresh_rows=$(sed -n 's/^pub fn row_\([A-Za-z0-9_]*\)().*/\1/p' "$vectors_module")
+        fresh_row_count=$(printf '%s\n' "$fresh_rows" | grep -c .)
+        fresh_test_count=$(grep -c '^test row_' "$vectors_module")
+        if [ "$fresh_row_count" -lt 30 ] || [ "$fresh_row_count" -ne "$fresh_test_count" ]; then
+          echo "the freshness vectors module has $fresh_row_count rows and $fresh_test_count tests" >&2
+          exit 1
+        fi
+        {
+          echo '//// GENERATED from the verdict rows of the pinned release freshness vectors. DO NOT EDIT.'
+          echo '//// Each row the wallet runs must give its recorded verdict through the wallet check.'
+          echo
+          echo 'use aiken/collection/list'
+          echo 'use cardano_keri/freshness_vectors as vectors'
+          echo 'use sckw/freshness_conformance.{applied, applies, conforms}'
+          echo
+          echo 'fn rows() -> List<vectors.VerdictRow> {'
+          echo '  ['
+          for row in $fresh_rows; do
+            echo "    vectors.row_$row(),"
+          done
+          echo '  ]'
+          echo '}'
+          echo
+          echo "test freshness_selection_reaches_the_rows_of_the_release() {"
+          echo "  and {"
+          echo "    list.length(rows()) == $fresh_row_count,"
+          echo "    applied(rows()) >= 30,"
+          echo "    list.any(rows(), fn(r) { !applies(r) }),"
+          echo "  }"
+          echo "}"
+          for row in $fresh_rows; do
+            echo
+            echo "test freshness_$row() {"
+            echo "  conforms(vectors.row_$row())"
+            echo "}"
+          done
+        } > $out/lib/sckw/freshness_tests.ak
         cat > $out/build/packages/packages.toml <<'EOF'
         [[packages]]
         name = "aiken-lang/stdlib"
@@ -218,8 +263,9 @@ let
   releasePrograms = builtins.head releaseShell.nativeBuildInputs;
   # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell.
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);
-  releaseTag = lock.nodes.cardano-keri.original.ref;
-  releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
+  releaseTag = lock.nodes.cardano-keri.original.ref or lock.nodes.cardano-keri.original.rev;
+  releaseShellTag =
+    lock.nodes.cardano-keri-release.original.ref or lock.nodes.cardano-keri-release.original.rev;
   # the reference the page installs the tutorial package from
   tutorialRef = "main";
 
@@ -392,7 +438,7 @@ let
 
         # The release is named by its address in flake.nix and in the transcript of the run of the page, which records what was typed then; the tutorial check fails
         # when the page names another release tag than the flake pins.
-        named=$(grep -rIl 'lambdasistemi/cardano-keri/(v|wallet-)[0-9]' -E . --exclude-dir=.git | sort | paste -sd' ' || true)
+        named=$(grep -rIl 'lambdasistemi/cardano-keri/(v|wallet-)[0-9]|lambdasistemi/cardano-keri/[0-9a-f]{40}' -E . --exclude-dir=.git | sort | paste -sd' ' || true)
         if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./flake.nix" ]; then
           echo "the release must be named in flake.nix and the rehearsal transcript only; found in: $named" >&2
           status=1
@@ -595,8 +641,8 @@ let
       }
       # shellcheck disable=SC2016
       [ "$(entered bash -c 'printf %s "$PATH"')" = "${tutorial}/bin" ]
-      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.6.0" ]
-      [ "$(entered singular --version)" = "singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)" ]
+      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.7.0" ]
+      [ "$(entered singular --version)" = "singular 1.1.0 (commit 9607477bd9f70a24d04d847bb428f80e3c19f13b)" ]
       [ "$(entered sckw --version)" = "sckw ${version} (commit ${commit})" ]
       if entered bash -c 'command -v ls' > /dev/null 2>&1; then
         echo "tutorial-shell: ls is on the PATH of the shell, which the package does not hold" >&2

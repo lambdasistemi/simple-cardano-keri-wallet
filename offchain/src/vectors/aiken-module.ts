@@ -76,7 +76,7 @@ const outputReference = (value: Json | undefined): string =>
 
 const parameters = (value: Json | undefined): string => {
   const seed = field(value, "seed");
-  return `Parameters { network: ${number(value, "network")}, state_policy: ${bytes(text(value, "statePolicy"))}, seed: ${outputReference(seed)}, identifier: ${JSON.stringify(text(value, "identifier"))}, checkpoint_credential: ${bytes(text(value, "checkpointCredential"))}, window: ${number(value, "windowMilliseconds")} }`;
+  return `Parameters { network: ${number(value, "network")}, state_policy: ${bytes(text(value, "statePolicy"))}, seed: ${outputReference(seed)}, identifier: ${JSON.stringify(text(value, "identifier"))}, checkpoint_credential: ${bytes(text(value, "checkpointCredential"))}, window: ${number(value, "windowMilliseconds")}, application_policy: ${bytes(text(value, "applicationPolicy"))}, attestation_policy: ${bytes(text(value, "attestationPolicy"))}, attestation_window: ${number(value, "attestationWindowMinutes")} }`;
 };
 
 const textVector = (v: Json): string => {

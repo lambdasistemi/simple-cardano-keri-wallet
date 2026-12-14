@@ -31,12 +31,12 @@
     # The cardano-keri release the wallet is built against. This is the only place that names it:
     # moving to another release is a change of this one line, followed by regenerating the vectors.
     cardano-keri = {
-      url = "github:lambdasistemi/cardano-keri/wallet-0.2.0";
+      url = "github:lambdasistemi/cardano-keri/46a03df447b1e090c6133e491b3601a626a3dbfe";
       flake = false;
     };
 
     # The programs of the tutorial package: ckeri and singular as the release publishes them, in the shell of its demo. The same release as above.
-    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/wallet-0.2.0?dir=offchain";
+    cardano-keri-release.url = "github:lambdasistemi/cardano-keri/46a03df447b1e090c6133e491b3601a626a3dbfe?dir=offchain";
   };
 
   outputs =
