@@ -3,6 +3,13 @@
   "release-type": "node",
   "include-component-in-tag": false,
   "packages": {
-    "offchain": {}
+    "offchain": {
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "/docs/tutorial.md"
+        }
+      ]
+    }
   }
 }
