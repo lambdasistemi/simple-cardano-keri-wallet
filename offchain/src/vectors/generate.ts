@@ -293,7 +293,8 @@ const redeemerVectors = (): string => {
 
 // ---------------------------------------------------------------------------------- wallet address
 
-const preprodParameters: WalletParameters = {
+/** The registry of the identity whose checkpoint and signed payload were recorded from a wallet app: the naming of its release is not the pinned one. */
+const earlierRegistryParameters: WalletParameters = {
   network: 0,
   statePolicy: "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
   seed: {
@@ -313,12 +314,31 @@ const preprodParameters: WalletParameters = {
   attestationWindowMinutes: 15,
 };
 
+/** The wallet of the scripted run recorded on preprod: the registry, identity and attestation policy its fixtures come from. */
+const preprodParameters: WalletParameters = {
+  network: 0,
+  statePolicy: "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
+  seed: {
+    transactionId:
+      "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
+    index: 1,
+  },
+  identifier: "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+  checkpointCredential:
+    "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
+  windowMilliseconds: 300000,
+  applicationPolicy: "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+  attestationPolicy: "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
+  attestationWindowMinutes: 15,
+};
+
 const addressCases: {
   id: string;
   parameters: WalletParameters;
   stake?: StakePart;
 }[] = [
   { id: "preprod-without-stake-part", parameters: preprodParameters },
+  { id: "preprod-earlier-registry", parameters: earlierRegistryParameters },
   {
     id: "preprod-with-stake-key",
     parameters: preprodParameters,

@@ -10,31 +10,31 @@
     {
       "branch": "signed, enterprise destination",
       "harness": {
-        "memory": 5695875,
-        "steps": 1950590589
+        "memory": 5694951,
+        "steps": 1950243483
       },
       "transaction": {
         "memory": 1241044,
         "steps": 446563592
       },
       "script": {
-        "memory": 4454831,
-        "steps": 1504026997
+        "memory": 4453907,
+        "steps": 1503679891
       }
     },
     {
       "branch": "signed, base address destination with a stake part, change carrying tokens",
       "harness": {
-        "memory": 7397874,
-        "steps": 2439365173
+        "memory": 7396950,
+        "steps": 2439018067
       },
       "transaction": {
         "memory": 1383966,
         "steps": 487742227
       },
       "script": {
-        "memory": 6013908,
-        "steps": 1951622946
+        "memory": 6012984,
+        "steps": 1951275840
       }
     },
     {

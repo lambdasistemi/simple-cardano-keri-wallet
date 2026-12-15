@@ -306,7 +306,54 @@ all: a refusal leaves whatever was at `--out` as it was. The format of the file 
 
 ## What was recorded on preprod
 
-The run above was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
+### A payment that reads a fresh attestation
+
+This record is of a **scripted** identity. A program held the keys of the identity and of its two witnesses and made every step without a
+person: it created a registry with `ckeri` 0.8.0, registered the identity, published the attestation policy, funded the wallet, minted an
+attestation from key-state replies that its own witnesses signed, and ran the code of `sckw pay`, signing the text with the identity's key
+where a wallet app would. It shows the script accepting a real attestation on a real network. It does not show a wallet app, or witnesses
+independent of the identity's controller; the payment signed through a wallet app, further down, remains the record of the signing step.
+
+```mermaid
+flowchart LR
+    A["Create the registry"] --> B["Register the identity"]
+    B --> C["Publish the attestation policy"]
+    C --> D["Fund the wallet"]
+    D --> E["Mint an attestation"]
+    E --> F["Merge, then pay,<br/>reading the attestation"]
+```
+
+<!-- the list below is written from docs/evidence/preprod-spend.json by the run's tool; edit the record, not the list -->
+
+- The registry's booking attestation published as a reference script: [c42d5a5e…](https://preprod.cexplorer.io/tx/c42d5a5e39e4d7668d7c30fea75a1478d8e40f6e6a9842d914b73c6ce0492a4e), fee 862,637 lovelace
+- The registry's application published as a reference script: [f72e3bcb…](https://preprod.cexplorer.io/tx/f72e3bcb39f9b0f9ec9cecaeb9955515c9b5a9e8049f67ae804970ea092df80b), fee 673,921 lovelace
+- The registry's state script published as a reference script: [2de28b88…](https://preprod.cexplorer.io/tx/2de28b8855d97f9c3466905809459592f5bafe0dc7a12247bd7829e1c6155d52), fee 530,833 lovelace
+- The registry's hash proof published as a reference script: [4574de31…](https://preprod.cexplorer.io/tx/4574de3132c1e00833389e76d20fc067298ecff33030eefb6b46eb644459c9e5), fee 610,209 lovelace
+- The registry's chunk certificate published as a reference script: [d4cfd5f0…](https://preprod.cexplorer.io/tx/d4cfd5f04c5d6db8807c5c8bc069b570dc9d45e5d6fcdc0551ea89b0101105dc), fee 520,581 lovelace
+- The registry's fact policy published as a reference script: [58839c7b…](https://preprod.cexplorer.io/tx/58839c7b058d8519405739a92886ea5a8efd2d72b5ae21e4b3e159fcdc50ac82), fee 670,753 lovelace
+- The registry's change policy published as a reference script: [c9484c32…](https://preprod.cexplorer.io/tx/c9484c3236bb82dc4129abd413520df6aedb66c24a568dcb6b217cf3337f679b), fee 840,593 lovelace
+- The registry's checkpoint validator published as a reference script: [a045571d…](https://preprod.cexplorer.io/tx/a045571d1cd57726d4359e33a0913ed01f39c5a1aa9e686c0f13cd9b27bcaa24), fee 626,401 lovelace
+- The creation of the registry: its state token is minted: [dba1639f…](https://preprod.cexplorer.io/tx/dba1639f8eff6939c7911fefc86ff9356b3a646a3281ff880e13c4d489276853), fee 597,440 lovelace
+- The preparation of the registration: a proof minted into the payer's output: [7b5f4cfa…](https://preprod.cexplorer.io/tx/7b5f4cfa0953241a7642d4e0f9a0d50f14c1f009744adeea2a9c167ff0b359b1), fee 1,184,994 lovelace
+- The booking of the identity's registration: [c76b94e6…](https://preprod.cexplorer.io/tx/c76b94e644ede60a1b0fff8af27b480cd27bcce3d1f2f83dc5b4a6e9a90b80ff), fee 1,264,310 lovelace
+- The fold that gave the identity its checkpoint: [c9c1730d…](https://preprod.cexplorer.io/tx/c9c1730d9821eef1993309a7b6f41ed3da9b33178745b8134c3cd0f7be95a5f8), fee 732,396 lovelace
+- The attestation policy published as a reference script: [8763e8c8…](https://preprod.cexplorer.io/tx/8763e8c8ea5ca0a66f3f295cce749ab85e6b03d32dcce263061d8f6a3a5f8466), fee 601,145 lovelace
+- Test ADA sent to the wallet, as three outputs of 10, 6 and 4 ADA: [411d61ce…](https://preprod.cexplorer.io/tx/411d61ce9a8deea6c645db2c38caeb220312f9a532fd952261c15667da6f58f7), fee 169,373 lovelace
+- The attestation of the checkpoint, minted from the witnesses' replies: [2891dab6…](https://preprod.cexplorer.io/tx/2891dab628d1e248afa85870115dbf0f0625cdaf0b86af36b9e1fa1dfd17d3ad), fee 610,567 lovelace
+- The merge of the wallet's three outputs into one: [d0d9d231…](https://preprod.cexplorer.io/tx/d0d9d231f0c98917a090fcb75b96cebfcaa63c719087c32708c008923f3b930e), fee 788,227 lovelace
+- The payment of 4 ADA, signed by the scripted identity, reading the attestation as a reference input: [029ee882…](https://preprod.cexplorer.io/tx/029ee882cf3e9913b5f257e2859135c7f478afc1f5684feb372aac2d3c8b9914), fee 1,110,073 lovelace
+
+The payment is the last line of the list. Read it from the chain, not from this page: it spends one output of the wallet script under the
+signed-spend redeemer, lists the attestation made by the attestation transaction and the identity's checkpoint as reference inputs and
+spends neither, and its upper bound is no later than the instant the attestation states plus the wallet's window of 15 minutes. The answers
+the chain gave for each transaction are kept in [the answers of the chain](evidence/preprod-spend-chain.json), beside
+[the record of the run](evidence/preprod-spend.json). A test reads them on every build and fails when an id is edited, when a transaction is
+not the kind its line says, or when the payment does not read the attestation as a reference input inside the window.
+
+### The signing step, by a wallet app
+
+The payment below was signed through a person's wallet app. It was made before the script asked for an attestation, so it carries none; it
+stays as the record of the signing step, with the refusals that were evaluated against the script of that time. It was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
 Everything below is that run. The balance shown earlier on this page was printed by the program packaged from the later commit
 `8f2d9dc`, which adds the chain tip line; the code that merges and pays is the same in both.
 

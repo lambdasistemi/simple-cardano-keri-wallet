@@ -38,6 +38,33 @@ fn live_under_the_pinned_naming(live: LiveCheckpoint) -> Output {
   }
 }
 
+// The recorded checkpoint of the registry the wallet fixtures belong to is under the pinned naming as the chain returned it: nothing
+// is given to the output, and the key read is the datum's current key.
+test the_recorded_checkpoint_holds_the_asset_the_pinned_naming_derives_and_gives_the_current_key_of_the_identity() {
+  let recorded = vectors.recorded_checkpoint()
+  let token = fixture.representative(recorded.parameters)
+  let now = recorded.born_at + recorded.parameters.window
+  and {
+    assets.quantity_of(recorded.output.value, token.policy, token.name) == 1,
+    key_read(recorded.parameters, [fixture.reference(0, recorded.output)], now) == Some(
+      recorded.current_key,
+    ),
+    key_read(
+      recorded.parameters,
+      [fixture.reference(0, recorded.output)],
+      now - 1,
+    ) == None,
+  }
+}
+
+// The control of the one above: the output of the earlier registry, as recorded, is not this registry's checkpoint.
+test the_checkpoint_of_the_earlier_registry_is_not_the_checkpoint_of_the_recorded_registry() {
+  let recorded = vectors.recorded_checkpoint()
+  let earlier = vectors.live_checkpoint()
+  let now = recorded.born_at + recorded.parameters.window
+  key_read(recorded.parameters, [fixture.reference(0, earlier.output)], now) == None
+}
+
 test the_recorded_datum_under_the_pinned_naming_gives_the_current_key_of_the_identity() {
   let live = vectors.live_checkpoint()
   let now = live.born_at + live.parameters.window

@@ -112,14 +112,32 @@ if (command === "generate") {
   const fixtures = need(o, "fixtures");
   const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
   const walletAddress = json(join(vectors, "wallet-address-v1.json"));
+  const parametersOf = (id: string) => {
+    const found = walletAddress.vectors.find(
+      (v: { id: string }) => v.id === id,
+    );
+    if (!found) throw new Error(`the address vectors hold no ${id}`);
+    return found.parameters;
+  };
+  // the checkpoint of the earlier registry belongs with the real signature of its identity; the other one is the recorded registry's
+  const earlier = "checkpoint-43515e75-0.json";
+  const recorded = readdirSync(fixtures).filter(
+    (name) => /^checkpoint-.*\.json$/.test(name) && name !== earlier,
+  );
+  if (recorded.length !== 1)
+    throw new Error(
+      `one recorded checkpoint is wanted besides ${earlier}, found ${recorded.length}`,
+    );
   process.stdout.write(
     aikenModule({
       signedText: json(join(vectors, "signed-text-v1.json")),
       redeemer: json(join(vectors, "redeemer-v1.json")),
       walletAddress,
-      checkpoint: json(join(fixtures, "checkpoint-43515e75-0.json")),
+      checkpoint: json(join(fixtures, earlier)),
       signedPayload: json(join(fixtures, "signed-payload.json")),
-      preprodParameters: walletAddress.vectors[0].parameters,
+      earlierParameters: parametersOf("preprod-earlier-registry"),
+      recordedCheckpoint: json(join(fixtures, recorded[0]!)),
+      preprodParameters: parametersOf("preprod-without-stake-part"),
     }),
   );
 } else if (command === "tables") {

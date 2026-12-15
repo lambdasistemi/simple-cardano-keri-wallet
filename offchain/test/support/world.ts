@@ -38,30 +38,9 @@ export const walletAddress: string = addressVector.address;
 /** The policy and name of the asset the wallet's checkpoint holds, under the naming of the pinned release. */
 export const checkpointAsset = representativeAsset(parameters);
 
-// The recorded session is of the wallet of the previous parameter layout and of the registry of the previous release,
-// whose name did not include the application policy. Its answers are replayed for the wallet the parameters of the
-// vectors fix: the wallet address (and its script hash) and the checkpoint's asset name are the ones the layout and the
-// pinned naming derive. Everything else in the recording, the datum, the outputs and their values, is the recorded one.
-const recordedWalletAddress =
-  "addr_test1wp8dxelqs77z2pjp0d7kke4e0ejygn85a5n68xww096dr9q3sss9m";
-const recordedScriptHash =
-  "4ed367e087bc2506417b7d6b66b97e64444cf4ed27a399ce7974d194";
-const recordedAssetName =
-  "9e3c09556968fe1b0d7efc47bfdedbe17f909210ae9effa75205163593f8fe46";
-
-const rebased = (text: string): string => {
-  const replaced = text
-    .replaceAll(recordedWalletAddress, walletAddress)
-    .replaceAll(recordedScriptHash, addressVector.scriptHash)
-    .replaceAll(recordedAssetName, checkpointAsset.name);
-  if (replaced === text || replaced.includes(recordedWalletAddress))
-    throw new Error("the recording is not of the wallet this world rebases");
-  return replaced;
-};
-
 /** The answers recorded from preprod: the tip, the protocol parameters, the wallet's outputs, the vault's, the holder. */
 export const recording: Recording = JSON.parse(
-  rebased(read("fixtures/preprod/recordings/wallet-v1.json")),
+  read("fixtures/preprod/recordings/wallet-v1.json"),
 );
 
 export const blueprintCode = (): string => {

@@ -1,0 +1,131 @@
+{
+  "identity": {
+    "kind": "scripted",
+    "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7"
+  },
+  "registry": {
+    "stateToken": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a.fb8dd058cedb28e2683c86bfc86b800fc9862c0ed23cfd96e120760a365324fc",
+    "scripts": {
+      "application": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+      "booking_attestation": "c1d97797831f00668a126da6d3b3bd00f5cb82bac7d2afb96577d939",
+      "change_policy": "277b4e06002e769b8bd8920e5a7b65ec6a5c899a17410043d3ddc486",
+      "checkpoint_validator": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
+      "chunk_certificate": "5364ab9097ce4c2d83c3e9efcd36487f722bf9cbf46e8d1dae3b5c6f",
+      "fact_policy": "af4e57a8c1e04310655ecb3129aab7e1b4dd099da5a2793bd312f248",
+      "hash_proof": "dc3c1af190b8edae5de6e2ceb494d451cb90ce4f201e5f4d8dac4307",
+      "state": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a"
+    }
+  },
+  "wallet": {
+    "address": "addr_test1wp9sfh3hrfnffqhklmkvka26sgwretv70mjv9saajdgjnes68dqr9",
+    "parameters": {
+      "network": 0,
+      "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
+      "seed": {
+        "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
+        "index": 1
+      },
+      "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+      "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
+      "windowMilliseconds": 300000,
+      "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+      "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
+      "attestationWindowMinutes": 15
+    }
+  },
+  "transactions": [
+    {
+      "role": "registry-script-published",
+      "id": "c42d5a5e39e4d7668d7c30fea75a1478d8e40f6e6a9842d914b73c6ce0492a4e",
+      "what": "The registry's booking attestation published as a reference script",
+      "subject": "booking_attestation"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "f72e3bcb39f9b0f9ec9cecaeb9955515c9b5a9e8049f67ae804970ea092df80b",
+      "what": "The registry's application published as a reference script",
+      "subject": "application"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "2de28b8855d97f9c3466905809459592f5bafe0dc7a12247bd7829e1c6155d52",
+      "what": "The registry's state script published as a reference script",
+      "subject": "state"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "4574de3132c1e00833389e76d20fc067298ecff33030eefb6b46eb644459c9e5",
+      "what": "The registry's hash proof published as a reference script",
+      "subject": "hash_proof"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "d4cfd5f04c5d6db8807c5c8bc069b570dc9d45e5d6fcdc0551ea89b0101105dc",
+      "what": "The registry's chunk certificate published as a reference script",
+      "subject": "chunk_certificate"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "58839c7b058d8519405739a92886ea5a8efd2d72b5ae21e4b3e159fcdc50ac82",
+      "what": "The registry's fact policy published as a reference script",
+      "subject": "fact_policy"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "c9484c3236bb82dc4129abd413520df6aedb66c24a568dcb6b217cf3337f679b",
+      "what": "The registry's change policy published as a reference script",
+      "subject": "change_policy"
+    },
+    {
+      "role": "registry-script-published",
+      "id": "a045571d1cd57726d4359e33a0913ed01f39c5a1aa9e686c0f13cd9b27bcaa24",
+      "what": "The registry's checkpoint validator published as a reference script",
+      "subject": "checkpoint_validator"
+    },
+    {
+      "role": "registry-created",
+      "id": "dba1639f8eff6939c7911fefc86ff9356b3a646a3281ff880e13c4d489276853",
+      "what": "The creation of the registry: its state token is minted"
+    },
+    {
+      "role": "registration-prepared",
+      "id": "7b5f4cfa0953241a7642d4e0f9a0d50f14c1f009744adeea2a9c167ff0b359b1",
+      "what": "The preparation of the registration: a proof minted into the payer's output"
+    },
+    {
+      "role": "registration-booked",
+      "id": "c76b94e644ede60a1b0fff8af27b480cd27bcce3d1f2f83dc5b4a6e9a90b80ff",
+      "what": "The booking of the identity's registration"
+    },
+    {
+      "role": "registration-folded",
+      "id": "c9c1730d9821eef1993309a7b6f41ed3da9b33178745b8134c3cd0f7be95a5f8",
+      "what": "The fold that gave the identity its checkpoint"
+    },
+    {
+      "role": "attestation-policy-published",
+      "id": "8763e8c8ea5ca0a66f3f295cce749ab85e6b03d32dcce263061d8f6a3a5f8466",
+      "what": "The attestation policy published as a reference script"
+    },
+    {
+      "role": "wallet-funded",
+      "id": "411d61ce9a8deea6c645db2c38caeb220312f9a532fd952261c15667da6f58f7",
+      "what": "Test ADA sent to the wallet, as three outputs of 10, 6 and 4 ADA"
+    },
+    {
+      "role": "attestation-minted",
+      "id": "2891dab628d1e248afa85870115dbf0f0625cdaf0b86af36b9e1fa1dfd17d3ad",
+      "what": "The attestation of the checkpoint, minted from the witnesses' replies"
+    },
+    {
+      "role": "merge",
+      "id": "d0d9d231f0c98917a090fcb75b96cebfcaa63c719087c32708c008923f3b930e",
+      "what": "The merge of the wallet's three outputs into one"
+    },
+    {
+      "role": "payment",
+      "id": "029ee882cf3e9913b5f257e2859135c7f478afc1f5684feb372aac2d3c8b9914",
+      "what": "The payment of 4 ADA, signed by the scripted identity, reading the attestation as a reference input"
+    }
+  ]
+}

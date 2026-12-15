@@ -7,6 +7,27 @@
       "id": "preprod-without-stake-part",
       "parameters": {
         "network": 0,
+        "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
+        "seed": {
+          "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
+          "index": 1
+        },
+        "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+        "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
+        "windowMilliseconds": 300000,
+        "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+        "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
+        "attestationWindowMinutes": 15
+      },
+      "parametersCbor": "d8799f00581cf2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687ad8799f5820d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a01ff582c455037746e7a546f66683933315238523349575735786a4762747448646266434664736e3957706b31446a37581c13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b61a000493e0581c968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c581ced40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e60fff",
+      "stakePart": null,
+      "scriptHash": "4b04de371a669482f6feeccb755a821c3cad9e7ee4c2c3bd935129e6",
+      "address": "addr_test1wp9sfh3hrfnffqhklmkvka26sgwretv70mjv9saajdgjnes68dqr9"
+    },
+    {
+      "id": "preprod-earlier-registry",
+      "parameters": {
+        "network": 0,
         "statePolicy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
         "seed": {
           "transactionId": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77",
@@ -28,91 +49,91 @@
       "id": "preprod-with-stake-key",
       "parameters": {
         "network": 0,
-        "statePolicy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+        "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
         "seed": {
-          "transactionId": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77",
+          "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
           "index": 1
         },
-        "identifier": "EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y",
-        "checkpointCredential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+        "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+        "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
         "windowMilliseconds": 300000,
-        "applicationPolicy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-        "attestationPolicy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+        "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
         "attestationWindowMinutes": 15
       },
-      "parametersCbor": "d8799f00581c7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57fd8799f58201cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e7701ff582c454b36495665584f4b56706247534f304f5f486a725f383038316146523779776d4333505378754d53552d79581c0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d221a000493e0581cc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1581ca7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a70fff",
+      "parametersCbor": "d8799f00581cf2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687ad8799f5820d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a01ff582c455037746e7a546f66683933315238523349575735786a4762747448646266434664736e3957706b31446a37581c13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b61a000493e0581c968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c581ced40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e60fff",
       "stakePart": {
         "kind": "key",
         "hash": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
       },
-      "scriptHash": "772fd33f4844793b6c206da9601a67f049971c7e19f16e22d9fb5409",
-      "address": "addr_test1zpmjl5elfpz8jwmvypk6jcq6vlcyn9cu0cvlzm3zm8a4gz26tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqtgtjp3"
+      "scriptHash": "4b04de371a669482f6feeccb755a821c3cad9e7ee4c2c3bd935129e6",
+      "address": "addr_test1zp9sfh3hrfnffqhklmkvka26sgwretv70mjv9saajdgjnej6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfd95kj6tfdqyfp0k2"
     },
     {
       "id": "preprod-with-stake-script",
       "parameters": {
         "network": 0,
-        "statePolicy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+        "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
         "seed": {
-          "transactionId": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77",
+          "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
           "index": 1
         },
-        "identifier": "EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y",
-        "checkpointCredential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+        "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+        "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
         "windowMilliseconds": 300000,
-        "applicationPolicy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-        "attestationPolicy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+        "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
         "attestationWindowMinutes": 15
       },
-      "parametersCbor": "d8799f00581c7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57fd8799f58201cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e7701ff582c454b36495665584f4b56706247534f304f5f486a725f383038316146523779776d4333505378754d53552d79581c0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d221a000493e0581cc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1581ca7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a70fff",
+      "parametersCbor": "d8799f00581cf2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687ad8799f5820d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a01ff582c455037746e7a546f66683933315238523349575735786a4762747448646266434664736e3957706b31446a37581c13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b61a000493e0581c968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c581ced40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e60fff",
       "stakePart": {
         "kind": "script",
         "hash": "5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b"
       },
-      "scriptHash": "772fd33f4844793b6c206da9601a67f049971c7e19f16e22d9fb5409",
-      "address": "addr_test1xpmjl5elfpz8jwmvypk6jcq6vlcyn9cu0cvlzm3zm8a4gz2mtdd4kk6mtdd4kk6mtdd4kk6mtdd4kk6mtdd4kk6mtddskdwn4u"
+      "scriptHash": "4b04de371a669482f6feeccb755a821c3cad9e7ee4c2c3bd935129e6",
+      "address": "addr_test1xp9sfh3hrfnffqhklmkvka26sgwretv70mjv9saajdgjnejmtdd4kk6mtdd4kk6mtdd4kk6mtdd4kk6mtdd4kk6mtddsevywz8"
     },
     {
       "id": "preprod-without-window",
       "parameters": {
         "network": 0,
-        "statePolicy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+        "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
         "seed": {
-          "transactionId": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77",
+          "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
           "index": 1
         },
-        "identifier": "EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y",
-        "checkpointCredential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+        "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+        "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
         "windowMilliseconds": 0,
-        "applicationPolicy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-        "attestationPolicy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+        "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
         "attestationWindowMinutes": 15
       },
-      "parametersCbor": "d8799f00581c7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57fd8799f58201cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e7701ff582c454b36495665584f4b56706247534f304f5f486a725f383038316146523779776d4333505378754d53552d79581c0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d2200581cc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1581ca7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a70fff",
+      "parametersCbor": "d8799f00581cf2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687ad8799f5820d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a01ff582c455037746e7a546f66683933315238523349575735786a4762747448646266434664736e3957706b31446a37581c13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b600581c968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c581ced40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e60fff",
       "stakePart": null,
-      "scriptHash": "e9b53eadc158611cc34f1f1668dee28e143b1f95d1a24819539040b6",
-      "address": "addr_test1wr5m204dc9vxz8xrfu03v6x7u28pgwcljhg6yjqe2wgypdseefjaj"
+      "scriptHash": "bd43f31e1f63fef1e98cbbe0e9819f750ab434a8a16ca6184e2a5918",
+      "address": "addr_test1wz758uc7ra3lau0f3ja7p6vpna6s4dp54zskefscfc49jxqd3v6vw"
     },
     {
       "id": "preprod-one-minute-attestation-window",
       "parameters": {
         "network": 0,
-        "statePolicy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
+        "statePolicy": "f2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687a",
         "seed": {
-          "transactionId": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77",
+          "transactionId": "d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a",
           "index": 1
         },
-        "identifier": "EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y",
-        "checkpointCredential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
+        "identifier": "EP7tnzTofh931R8R3IWW5xjGbttHdbfCFdsn9Wpk1Dj7",
+        "checkpointCredential": "13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b6",
         "windowMilliseconds": 300000,
-        "applicationPolicy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
-        "attestationPolicy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+        "applicationPolicy": "968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c",
+        "attestationPolicy": "ed40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e6",
         "attestationWindowMinutes": 1
       },
-      "parametersCbor": "d8799f00581c7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57fd8799f58201cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e7701ff582c454b36495665584f4b56706247534f304f5f486a725f383038316146523779776d4333505378754d53552d79581c0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d221a000493e0581cc1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1581ca7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a701ff",
+      "parametersCbor": "d8799f00581cf2eda709c815f04752ac946de58c53fe40801a34cfff99c6614b687ad8799f5820d4f344f3963600ba93b8f6bb21ee320624b66afb0ac5cfe60368e6caf14d3a7a01ff582c455037746e7a546f66683933315238523349575735786a4762747448646266434664736e3957706b31446a37581c13b7ccbe7e5c94994624600bf5c5acd4c9e9f5476dc48285eb1ce9b61a000493e0581c968722f33f6bfa65e33402e1a7342a96716813df128c0eb0fa641f5c581ced40fe60b4437667784f3b56dd0681eb47595418c13b6dd9b659d3e601ff",
       "stakePart": null,
-      "scriptHash": "2d11c283dd2e2078ab7ae01ef4564450c974f0c81a802dca1ec84474",
-      "address": "addr_test1wqk3rs5rm5hzq79t0tspaazkg3gvja8seqdgqtw2rmyygaqlwfrx5"
+      "scriptHash": "778ade37c31ddf2a09626c90c7e324fcb2552f6b8fa68a94822a9aac",
+      "address": "addr_test1wpmc4h3hcvwa72sfvfkfp3lryn7ty4f0dw86dz55sg4f4tqak0a2e"
     },
     {
       "id": "mainnet-other-registry",

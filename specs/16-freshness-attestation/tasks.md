@@ -22,8 +22,8 @@
 
 ## preprod-spend
 
-- [ ] preprod-spend-recorded: one spend on preprod with a real attestation, its transaction in the evidence
-- [ ] live-fixture-re-recorded: the checkpoint fixtures recorded from a registry created by the pinned release; the representative-asset positive restored
+- [x] preprod-spend-recorded: one spend on preprod with a real attestation, its transaction in the evidence
+- [x] live-fixture-re-recorded: the checkpoint fixtures recorded from a registry created by the pinned release; the representative-asset positive restored
 
 ## release-pin
 

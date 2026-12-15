@@ -207,6 +207,7 @@ let
     ../offchain/test
     ../docs/vectors
     ../docs/user-guide.md
+    ../docs/evidence
     ../fixtures
   ];
   offchainRoot = "${offchainSource}/offchain";
