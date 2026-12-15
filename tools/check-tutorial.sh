@@ -4,7 +4,7 @@
 #   check-tutorial.sh PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF              the check
 #   check-tutorial.sh --self-test PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF  the check, and controls that show it can fail
 #
-# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as wallet-0.2.0, or the full text of a commit),
+# SCKW, CKERI and SINGULAR are the built programs. RELEASE is the cardano-keri release the flake pins (a tag such as wallet-0.2.0 or v0.8.0, or the full text of a commit),
 # SHELL_RELEASE the release the shell of ckeri and singular is taken from (it must be RELEASE), and SCKW_REF the reference of the
 # sckw the flake builds for the check: its full commit, its release tag, or main (the commit of the sckw line is then the one of the run and is not compared).
 #
@@ -23,13 +23,14 @@ if [[ ${1:-} == --self-test ]]; then
   selftest=1
   shift
 fi
-page=${1:?usage: check-tutorial.sh [--self-test] PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF SHELL_RELEASE}
+page=${1:?usage: check-tutorial.sh [--self-test] PAGE SCKW CKERI SINGULAR RELEASE SCKW_REF SHELL_RELEASE [RELEASE_REV]}
 sckw=${2:?}
 ckeri=${3:?}
 singular=${4:?}
 release=${5:?}
 sckw_ref=${6:?}
 shell_release=${7:?}
+release_rev=${8:-}
 [[ $release == "$shell_release" ]] || {
   echo "FAIL: the flake pins the release $release and takes the programs of the tutorial from $shell_release" >&2
   exit 1
@@ -265,6 +266,10 @@ done < <(sed -E '/(^|[^A-Za-z])nix /d; s/`nix [^`]*`//g' "$page" | long_flags_in
 # the flake pins a commit, that commit's full text, which the page must name; the historic tags of earlier rehearsals are then not compared
 if [[ $release =~ ^[0-9a-f]{40}$ ]]; then
   grep -qE -- "(^|[^0-9a-f])$release([^0-9a-f]|$)" "$page" || fail "the page does not name the commit $release, which the flake pins"
+elif [[ $release =~ ^v[0-9] ]]; then
+  # a version tag is named whole: v0.8.0 is neither v0.8.0-rc.1 nor v0.8.01
+  tag_pattern=${release//./\\.}
+  grep -qE -- "(^|[^0-9A-Za-z.-])$tag_pattern(\$|[^0-9A-Za-z-]|\.([^0-9A-Za-z]|\$))" "$page" || fail "the page does not name the release $release, which the flake pins"
 else
   named_releases=$(grep -oE 'wallet-[0-9][0-9A-Za-z.-]*' "$page" | sort -u)
   [[ -n $named_releases ]] || fail "the page names no release tag, and the flake pins $release"
@@ -272,6 +277,59 @@ else
     [[ -z $named || $named == "$release" ]] || fail "the page names the release $named, and the flake pins $release"
   done <<<"$named_releases"
 fi
+
+# every version the page states is compared with the one the pinned program prints or the lock records, wherever the page states it: each cell of the
+# version table, each "`cardano-keri` release `vX`" of the prose, each "<program> X.Y" of the prose and of the shell output it quotes, each version tag
+# and each commit quoted after a singular version. A version the page states in a place of a kind not listed here is refused when it is a tag the pin does not name.
+built_version() { "$1" --version 2>&1 | head -n 1 | sed -E 's/^[^0-9]*([0-9][0-9A-Za-z.]*).*$/\1/'; }
+stated_matches() { [[ $1 == "$2" || $1 == "${2%.*}" ]]; } # the table states the built version, or its major and minor (1.2 of 1.2.0)
+ckeri_version=$(built_version "$ckeri")
+singular_version=$(built_version "$singular")
+sckw_version=$(built_version "$sckw")
+singular_rev=$(grep -oE '[0-9a-f]{40}' <<<"$("$singular" --version 2>&1)" | head -n 1)
+[[ -n $singular_rev ]] || fail "the built singular prints no commit"
+cell() { awk -F'|' -v row="$1" -v n="$2" 'NF == 6 && $2 ~ "^ *`" row "` *$" { gsub(/[ `]/, "", $n); print $n }' "$page"; }
+table_cell() { # table_cell ROW COLUMN: the one cell, or a failure naming the missing row
+  local found
+  found=$(cell "$1" "$2")
+  [[ -n $found ]] || fail "the version table has no $1 row, or its cell $2 is empty"
+  printf '%s' "$found"
+}
+for row in simple-cardano-keri-wallet cardano-keri singular; do
+  case $row in
+  simple-cardano-keri-wallet) program=sckw built=$sckw_version ;;
+  cardano-keri) program=ckeri built=$ckeri_version ;;
+  singular) program=singular built=$singular_version ;;
+  esac
+  stated=$(table_cell "$row" 5)
+  stated=${stated#"$program"}
+  stated_matches "$stated" "$built" || fail "the version table names $program '$stated', and the built $program prints '$built'"
+done
+reference=$(table_cell cardano-keri 3)
+[[ $release =~ ^v[0-9] ]] && { [[ $reference == "$release" ]] || fail "the version table names $reference for cardano-keri, and the flake pins $release"; }
+[[ $(table_cell simple-cardano-keri-wallet 3) == "$sckw_ref" ]] || fail "the version table names $(table_cell simple-cardano-keri-wallet 3) for the wallet, and the check built $sckw_ref"
+[[ -z $release_rev ]] || [[ $(table_cell cardano-keri 4) == "$release_rev" ]] || fail "the version table names the commit $(table_cell cardano-keri 4) for cardano-keri, and the lock records $release_rev for $release"
+[[ $(table_cell singular 3) == "v$singular_version" ]] || fail "the version table names $(table_cell singular 3) for singular, and the built singular prints $singular_version"
+[[ $(table_cell singular 4) == "$singular_rev" ]] || fail "the version table names the commit $(table_cell singular 4) for singular, and the built singular is at $singular_rev"
+while IFS= read -r named; do
+  [[ -z $named || $named == "$release" ]] || fail "the page names the release $named of cardano-keri, and the flake pins $release"
+done < <(grep -oE '`cardano-keri` release `[^`]*`' "$page" | sed -E 's/.*release `([^`]*)`/\1/')
+# a version is compared as the whole token it is written as: a prerelease or build suffix, a prefix v and a different number of components are part of
+# it. The spelling of each place is fixed: the table's program cell and the prose after a program name write the number without a v (the table's singular cell
+# may stop at major.minor), the table's tag cells and every other tag write v and the number, and a quoted singular commit is all forty digits.
+suffix='([-+_A-Za-z][0-9A-Za-z._+-]*[0-9A-Za-z]?)?'
+for program in ckeri singular sckw; do
+  case $program in ckeri) built=$ckeri_version ;; singular) built=$singular_version ;; sckw) built=$sckw_version ;; esac
+  while IFS= read -r named; do
+    [[ -z $named || $named == "$built" ]] || fail "the page states $program $named, and the built $program prints $built"
+  done < <(awk -F"|" '!(NF == 6 && $2 ~ /`(simple-cardano-keri-wallet|cardano-keri|singular)`/)' "$page" | grep -oE "(^|[^A-Za-z-])$program\`? +[vV]?[0-9]+(\.[0-9]+)*$suffix" | sed -E "s/.* //")
+done
+while IFS= read -r named; do
+  [[ -z $named || $named == "$singular_rev" ]] || fail "the page quotes the singular commit $named, and the built singular is at $singular_rev"
+done < <(grep -oE 'singular [0-9][0-9.]* \(commit [^)]*\)' "$page" | sed -E 's/.*\(commit ([^)]*)\)/\1/')
+while IFS= read -r named; do
+  [[ -z $named || $named == "$release" || $named == "v$singular_version" || $named == "$sckw_ref" ]] || fail "the page names the version tag $named, which is neither the pinned release $release, the built singular v$singular_version nor the sckw reference"
+done < <(grep -oE "(^|[^A-Za-z0-9.])[vV][0-9]+(\.[0-9]+)+$suffix" "$page" | sed -E 's/^[^vV]*//')
 
 # the sckw the page installs is the exact commit the flake built for this check, and no installation follows a branch
 named_revs=$(grep -oE 'simple-cardano-keri-wallet/[^#`[:space:]]+#' "$page" | sort -u)
@@ -333,7 +391,7 @@ if [[ $selftest -eq 1 ]]; then
       echo "FAIL: the control '$name' did not change the page" >&2
       exit 1
     fi
-    if bash "$0" "$copy" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" "$shell_release" >"$work/control.out" 2>&1; then
+    if bash "$0" "$copy" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" "$shell_release" "$release_rev" >"$work/control.out" 2>&1; then
       echo "FAIL: the control '$name' passed: the check cannot fail" >&2
       exit 1
     fi
@@ -367,9 +425,43 @@ if [[ $selftest -eq 1 ]]; then
   control invented-ckeri-attestation-command 'ckeri attestation frobnicate --vault alice.vault' frobnicate
   control flag-of-another-attestation-command 'ckeri attestation mint --frobnicate' --frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
-  control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.7\.0.*$/ckeri 0.0.1/'
+  control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.8\.0.*$/ckeri 0.0.1/'
   control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'
-  if [[ $release =~ ^[0-9a-f]{40}$ ]]; then
+  if [[ $release =~ ^v[0-9] ]]; then
+    control other-release '' "the page does not name the release $release" "s#${release//./\\.}#v0.0.1#"
+    control release-with-a-suffix '' "the page does not name the release $release" "s#${release//./\\.}#${release}-rc.1#"
+    # the tag is named elsewhere on the page too, so naming it once is not enough: each place that names the release is held to the pin
+    control table-names-another-release '' "the version table names v0.0.1 for cardano-keri" '/^\| `cardano-keri` /s#`'"${release//./\\.}"'`#`v0.0.1`#'
+    control prose-names-another-release '' "the page names the release v0.0.1 of cardano-keri" 's#(`cardano-keri` release `)'"${release//./\\.}"'`#\1v0.0.1`#'
+    control table-names-another-commit-for-cardano-keri '' "the version table names the commit" '/^\| `cardano-keri` /s#`[0-9a-f]{40}`#`0000000000000000000000000000000000000000`#'
+    control table-names-another-commit-for-singular '' "the version table names the commit" '/^\| `singular` /s#`[0-9a-f]{40}`#`0000000000000000000000000000000000000000`#'
+    control table-names-another-singular-version '' "the version table names singular '1.1'" '/^\| `singular` /s#`singular` 1\.2#`singular` 1.1#'
+    control table-names-another-ckeri-version '' "the version table names ckeri '0.7.0'" '/^\| `cardano-keri` /s#`ckeri` 0\.8\.0#`ckeri` 0.7.0#'
+    control table-names-another-sckw-version '' "the version table names sckw '0.1.0'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` 0\.2\.0#`sckw` 0.1.0#'
+    control table-names-another-singular-tag '' "the version table names v1.1.0 for singular" '/^\| `singular` /s#`v1\.2\.0`#`v1.1.0`#'
+    control table-names-another-wallet-reference '' "for the wallet" '/^\| `simple-cardano-keri-wallet` /s#`main`#`v9.9.9`#'
+    control prose-names-another-singular-version '' "the page states singular 1.1.0" 's#^singular 1\.2\.0 #singular 1.1.0 #'
+    control prose-names-another-ckeri-version '' "the page states ckeri 0.7" 's#(Make a folder for everything)#ckeri 0.7 \1#'
+    control prose-quotes-another-singular-commit '' "the page quotes the singular commit" 's#^(singular [0-9.]+ \(commit )[0-9a-f]{40}#\10000000000000000000000000000000000000000#'
+    control prose-names-another-tag-anywhere '' "the page names the version tag v0.7.0" 's#(Make a folder for everything)#v0.7.0 \1#'
+    # a prerelease or a build suffix, and a prefix, are part of the version a place states: each kind of place refuses them
+    for sfx in -rc.1 +build.5; do
+      id=${sfx//[^A-Za-z0-9]/_}
+      control "table-tag-of-cardano-keri-with-$id" '' "the version table names ${release}${sfx} for cardano-keri" '/^\| `cardano-keri` /s#`'"${release//./\\.}"'`#`'"${release}${sfx}"'`#'
+      control "table-tag-of-singular-with-$id" '' "the version table names v1.2.0${sfx} for singular" '/^\| `singular` /s#`v1\.2\.0`#`v1.2.0'"${sfx}"'`#'
+      control "table-program-of-singular-with-$id" '' "the version table names singular '1.2${sfx}'" '/^\| `singular` /s#`singular` 1\.2 #`singular` 1.2'"${sfx}"' #'
+      control "table-program-of-ckeri-with-$id" '' "the version table names ckeri '0.8.0${sfx}'" '/^\| `cardano-keri` /s#`ckeri` 0\.8\.0 #`ckeri` 0.8.0'"${sfx}"' #'
+      control "table-program-of-sckw-with-$id" '' "the version table names sckw '0.2.0${sfx}'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` 0\.2\.0 #`sckw` 0.2.0'"${sfx}"' #'
+      control "quoted-singular-version-with-$id" '' "the page states singular 1.2.0${sfx}" 's#^singular 1\.2\.0 #singular 1.2.0'"${sfx}"' #'
+      control "prose-ckeri-version-with-$id" '' "the page states ckeri 0.8.0${sfx}" 's#(Make a folder for everything)#ckeri 0.8.0'"${sfx}"' \1#'
+      control "quoted-singular-commit-with-$id" '' "the page quotes the singular commit" 's#^(singular [0-9.]+ \(commit [0-9a-f]{40})\)#\1'"${sfx}"')#'
+      control "tag-of-the-release-in-the-prose-with-$id" '' "the page names the version tag ${release}${sfx}" 's#(Make a folder for everything)#'"${release}${sfx}"' \1#'
+      control "tag-of-singular-in-the-prose-with-$id" '' "the page names the version tag v1.2.0${sfx}" 's#(Make a folder for everything)#v1.2.0'"${sfx}"' \1#'
+      control "release-sentence-with-$id" '' "the page names the release ${release}${sfx} of cardano-keri" 's#(`cardano-keri` release `)'"${release//./\\.}"'`#\1'"${release}${sfx}"'`#'
+    done
+    control quoted-singular-version-with-a-v-prefix '' "the page states singular v1.2.0" 's#^singular 1\.2\.0 #singular v1.2.0 #'
+    control prose-tag-with-a-capital-v '' "the page names the version tag V1.2.0" 's#(Make a folder for everything)#V1.2.0 \1#'
+  elif [[ $release =~ ^[0-9a-f]{40}$ ]]; then
     control other-release '' "the page does not name the commit $release" "s#$release#0000000000000000000000000000000000000000#"
     control release-with-a-suffix '' "the page does not name the commit $release" "s#$release#${release}0#"
   else
@@ -378,7 +470,7 @@ if [[ $selftest -eq 1 ]]; then
   fi
   control sckw-from-the-default-branch '' "installs sckw from the default branch" 's#simple-cardano-keri-wallet/[^\#]+\#tutorial#simple-cardano-keri-wallet\#tutorial#'
   control sckw-at-another-reference '' "the page installs sckw at 0000000000000000000000000000000000000000" 's#(simple-cardano-keri-wallet/)[^\#]+\##\10000000000000000000000000000000000000000\##'
-  if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" v0.0.0 >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
+  if bash "$0" "$page" "$sckw" "$ckeri" "$singular" "$release" "$sckw_ref" v0.0.0 "$release_rev" >"$work/control.out" 2>&1 || ! grep -qF "takes the programs of the tutorial from v0.0.0" "$work/control.out"; then
     echo "FAIL: the control 'programs-from-another-release' was not refused for its reason" >&2
     exit 1
   fi

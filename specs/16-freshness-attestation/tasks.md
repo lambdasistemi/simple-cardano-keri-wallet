@@ -27,4 +27,4 @@
 
 ## release-pin
 
-- [ ] pin-release-tags: cardano-keri at its release tag, Singular v1.2.0, tutorial versions
+- [x] pin-release-tags: cardano-keri at its release tag, Singular v1.2.0, tutorial versions

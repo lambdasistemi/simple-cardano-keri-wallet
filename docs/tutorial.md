@@ -20,19 +20,19 @@ The programs and what each is for:
 
 ## The versions this page was run with
 
-The shell of this page is built from the `cardano-keri` commit that the wallet's flake pins until the release that ships the freshness attestation, and from the `singular` commit that `cardano-keri` commit pins. The page was last rehearsed end to end on preprod with the set of the `wallet-0.2.0` tag; the transcript of that run is kept under `docs/evidence`, and the rehearsal is repeated with the release.
+The shell of this page is built from the `cardano-keri` release `v0.8.0`, which the wallet's flake pins, and from the `singular` release `v1.2.0`, which that `cardano-keri` release pins. The page was last rehearsed end to end on preprod with the set of the `wallet-0.2.0` tag; the transcript of that run is kept under `docs/evidence`, and the rehearsal is repeated with the release.
 
 | Repository                   | Reference | Commit                                     | Program        |
 | ---------------------------- | --------- | ------------------------------------------ | -------------- |
 | `simple-cardano-keri-wallet` | `main`    | the commit of the run                      | `sckw` 0.2.0   |
-| `cardano-keri`               | pinned    | `46a03df447b1e090c6133e491b3601a626a3dbfe` | `ckeri` 0.7.0  |
-| `singular`                   | pinned    | `9607477bd9f70a24d04d847bb428f80e3c19f13b` | `singular` 1.1 |
+| `cardano-keri`               | `v0.8.0`  | `f98ba5155d4f442a2c528192e361b5c7da8cb7c6` | `ckeri` 0.8.0  |
+| `singular`                   | `v1.2.0`  | `e5562680587c098f6d3f82acfdde9f7078c5e05e` | `singular` 1.2 |
 
 The shell takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. `--version` prints these lines:
 
 ```text
-ckeri 0.7.0
-singular 1.1.0 (commit 9607477bd9f70a24d04d847bb428f80e3c19f13b)
+ckeri 0.8.0
+singular 1.2.0 (commit e5562680587c098f6d3f82acfdde9f7078c5e05e)
 sckw 0.2.0 (commit ea53f07)
 ```
 
@@ -93,7 +93,7 @@ nix --version
 
 Make a folder for everything of this page, and enter the shell of the tutorial: one package of the wallet's flake that holds `sckw`, `ckeri`,
 `singular` and the few ordinary tools the page calls, and nothing else. It is taken from `main` until the next release of `sckw`; its `ckeri` and
-`singular` are the ones of the commits above.
+`singular` are the ones of the releases above.
 
 ```sh
 mkdir keri-tutorial

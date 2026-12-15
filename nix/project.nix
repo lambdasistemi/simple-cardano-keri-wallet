@@ -264,6 +264,7 @@ let
   # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell.
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);
   releaseTag = lock.nodes.cardano-keri.original.ref or lock.nodes.cardano-keri.original.rev;
+  releaseRev = lock.nodes.cardano-keri.locked.rev;
   releaseShellTag =
     lock.nodes.cardano-keri-release.original.ref or lock.nodes.cardano-keri-release.original.rev;
   # the reference the page installs the tutorial package from
@@ -489,7 +490,7 @@ let
         }
         bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
           ${tutorial}/bin/sckw ${tutorial}/bin/ckeri ${tutorial}/bin/singular \
-          ${releaseTag} ${tutorialRef} ${releaseShellTag}
+          ${releaseTag} ${tutorialRef} ${releaseShellTag} ${releaseRev}
       '';
     };
 
@@ -641,8 +642,8 @@ let
       }
       # shellcheck disable=SC2016
       [ "$(entered bash -c 'printf %s "$PATH"')" = "${tutorial}/bin" ]
-      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.7.0" ]
-      [ "$(entered singular --version)" = "singular 1.1.0 (commit 9607477bd9f70a24d04d847bb428f80e3c19f13b)" ]
+      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.8.0" ]
+      [ "$(entered singular --version)" = "singular 1.2.0 (commit e5562680587c098f6d3f82acfdde9f7078c5e05e)" ]
       [ "$(entered sckw --version)" = "sckw ${version} (commit ${commit})" ]
       if entered bash -c 'command -v ls' > /dev/null 2>&1; then
         echo "tutorial-shell: ls is on the PATH of the shell, which the package does not hold" >&2
