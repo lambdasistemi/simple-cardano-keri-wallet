@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/lambdasistemi/simple-cardano-keri-wallet/compare/v0.2.0...v0.3.0) (2026-12-15)
+
+
+### Features
+
+* a signed spend requires a fresh attestation of the checkpoint ([9da4ef0](https://github.com/lambdasistemi/simple-cardano-keri-wallet/commit/9da4ef04b969b94d29113110a2b4c89f121400a1))
+* a spend requires a fresh attestation of the checkpoint ([3c7aa58](https://github.com/lambdasistemi/simple-cardano-keri-wallet/commit/3c7aa5805cb57920b6d255b4985c3160829ba324))
+* sckw pays with a fresh attestation, and a devnet journey shows each verdict ([8be2c2e](https://github.com/lambdasistemi/simple-cardano-keri-wallet/commit/8be2c2e596d0b596b28998b90993d3d888dd11f4))
+
 ## [0.2.0](https://github.com/lambdasistemi/simple-cardano-keri-wallet/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 

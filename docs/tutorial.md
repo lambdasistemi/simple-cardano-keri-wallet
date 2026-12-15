@@ -24,7 +24,7 @@ The shell of this page is built from the `cardano-keri` release `v0.8.0`, which 
 
 | Repository                   | Reference | Commit                                                  | Program        |
 | ---------------------------- | --------- | ------------------------------------------------------- | -------------- |
-| `simple-cardano-keri-wallet` | `main`    | the commit of the run <!-- x-release-please-version --> | `sckw` 0.2.0   |
+| `simple-cardano-keri-wallet` | `main`    | the commit of the run <!-- x-release-please-version --> | `sckw` 0.3.0   |
 | `cardano-keri`               | `v0.8.0`  | `f98ba5155d4f442a2c528192e361b5c7da8cb7c6`              | `ckeri` 0.8.0  |
 | `singular`                   | `v1.2.0`  | `e5562680587c098f6d3f82acfdde9f7078c5e05e`              | `singular` 1.2 |
 
@@ -38,7 +38,7 @@ singular 1.2.0 (commit e5562680587c098f6d3f82acfdde9f7078c5e05e)
 <!-- x-release-please-start-version -->
 
 ```text
-sckw 0.2.0 (commit ea53f07)
+sckw 0.3.0 (commit ea53f07)
 ```
 
 <!-- x-release-please-end -->
