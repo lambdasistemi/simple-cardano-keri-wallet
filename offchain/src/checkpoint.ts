@@ -3,7 +3,12 @@ import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import type { ChainOutput } from "./chain/chain.js";
 import { decodeKey } from "./layouts/cesr.js";
 import { fromHex, hex, utf8 } from "./layouts/bytes.js";
-import { constr, encodePlutusData } from "./layouts/plutus-data.js";
+import {
+  constr,
+  encodePlutusData,
+  plutusDataFromDetailed,
+  type PlutusData,
+} from "./layouts/plutus-data.js";
 import type { WalletParameters } from "./layouts/wallet-address.js";
 
 /** Why a checkpoint does not allow a payment now. */
@@ -102,32 +107,52 @@ const threshold = (
   return undefined;
 };
 
+/** Key digests with the threshold, as the datum holds them: the threshold is the datum's own data. */
+export type DataKeys = { digests: string[]; threshold: PlutusData };
+
 type Keys = {
   current: string[];
   threshold: { unweighted: number } | { weighted: true };
+  /** The current keys and the next-key commitments, with the thresholds as data: what an attestation names. */
+  data: { k: DataKeys; n: DataKeys };
 };
 const keyMaterial = (n: Node): Keys | undefined => {
   if (!isConstr(n, 0, 6)) return undefined;
   const [current, currentThreshold, next, nextThreshold, witnesses, toad] =
     n.fields;
   const keys = bytesList(current);
+  const nextKeys = bytesList(next);
   const t = threshold(currentThreshold);
   if (
     keys === undefined ||
     t === undefined ||
-    bytesList(next) === undefined ||
+    nextKeys === undefined ||
     threshold(nextThreshold) === undefined ||
     bytesList(witnesses) === undefined ||
     typeof toad.int === "undefined"
   )
     return undefined;
-  return { current: keys, threshold: t };
+  return {
+    current: keys,
+    threshold: t,
+    data: {
+      k: {
+        digests: keys,
+        threshold: plutusDataFromDetailed(currentThreshold),
+      },
+      n: {
+        digests: nextKeys,
+        threshold: plutusDataFromDetailed(nextThreshold),
+      },
+    },
+  };
 };
 
 type Decoded =
   | {
       form: "live";
       identifier: string;
+      serial: bigint;
       frozen: boolean;
       poisoned: boolean;
       bornAt: number;
@@ -165,6 +190,7 @@ const decode = (datum: string): Decoded | undefined => {
     return {
       form: "live",
       identifier: bytes(aid)!,
+      serial: BigInt(sn.int),
       poisoned: flag(poisoned)!,
       frozen: flag(frozen)!,
       bornAt: nat(born)!,
@@ -182,6 +208,27 @@ const decode = (datum: string): Decoded | undefined => {
     return { form: "pending", identifier: bytes(aid)! };
   }
   return undefined;
+};
+
+/** What an attestation names of a live checkpoint: its identifier, the serial of its establishment event, its keys and its next-key commitments. */
+export type Position = {
+  aid: string;
+  sn: bigint;
+  k: DataKeys;
+  n: DataKeys;
+};
+
+/** The position a live checkpoint datum holds, as the release reads it: nothing for any other shape, or for a termination pending. */
+export const livePosition = (datum: string): Position | undefined => {
+  const decoded = decode(datum);
+  return decoded?.form === "live"
+    ? {
+        aid: decoded.identifier,
+        sn: decoded.serial,
+        k: decoded.keys.data.k,
+        n: decoded.keys.data.n,
+      }
+    : undefined;
 };
 
 /** What the script would judge of the output that holds the representative asset, at a time in milliseconds. */

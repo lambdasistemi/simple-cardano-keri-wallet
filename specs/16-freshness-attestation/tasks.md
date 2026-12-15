@@ -11,14 +11,14 @@
 
 ## sckw-pays-with-attestation
 
-- [ ] attestation-settings: policy and window settings, refused before any request when malformed
-- [ ] find-and-judge: attestations of the policy for the registry and identifier, judged by the model's clauses
-- [ ] pay-attaches-attestation: reference input and upper bound; refusals before the signature with their reasons
-- [ ] docs-attestation: user guide, tutorial and layout pages, the known limit of no witness minimum, the `ckeri attestation mint` command
+- [x] attestation-settings: policy and window settings, refused before any request when malformed
+- [x] find-and-judge: attestations of the policy for the registry and identifier, judged by the model's clauses
+- [x] pay-attaches-attestation: reference input and upper bound; refusals before the signature with their reasons
+- [x] docs-attestation: user guide, tutorial and layout pages, the known limit of no witness minimum, the `ckeri attestation mint` command
 
 ## devnet-journey
 
-- [ ] devnet-each-verdict: the accepted spend and each refusal judged by the script on a devnet node, as a hosted CI job
+- [x] devnet-each-verdict: the accepted spend and each refusal judged by the script on a devnet node, as a hosted CI job
 
 ## preprod-spend
 

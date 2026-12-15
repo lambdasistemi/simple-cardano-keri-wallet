@@ -11,7 +11,7 @@
 # Every command of every code block that is not plain text, JSON or a diagram, and every inline code span of the page is read: a line is cut into its simple commands at `&&`,
 # `||`, `;`, `|`, `$(`, `)` and backticks, wrappers such as `env` and `bash -c` are looked through, and each simple command that runs
 # `sckw`, `ckeri` or `singular` is judged. Its command words must be commands of the program (sckw's from `sckw --help`, ckeri's from
-# `ckeri --help` and the registry commands that line names, singular's from `singular --help`), and each flag of it, long or short,
+# `ckeri --help` and the registry and attestation commands that line names, singular's from `singular --help`), and each flag of it, long or short,
 # must be in that command's own help. Every other long flag anywhere in the page must be a flag of some command of the three programs.
 # A registry deployment command (ckeri's, singular's or open-datum) is refused as any other command the page names that is not allowed. The
 # release the page names must be RELEASE, the sckw it installs must be the reference SCKW_REF, and its three version lines must be the
@@ -56,8 +56,9 @@ long_flags_in() { flags_in | grep -E '^--' || true; }
 sckw_cmds=$(help_of "$sckw" | sed -n '/^Commands:/,/^$/p' | sed 1d | awk 'NF {print $1}')
 ckeri_cmds=$(help_of "$ckeri" | sed -n '/^Available commands:/,/^$/p' | sed 1d | awk 'NF {print $1}')
 registry_cmds=$(help_of "$ckeri" | sed -nE 's/^ +registry +Operate a registry: ([^;]*);.*/\1/p' | tr -d ',')
+attestation_cmds=$(help_of "$ckeri" | sed -nE 's/^ +attestation +Attest the freshness of a checkpoint: ([^;]*);.*/\1/p' | tr -d ',')
 singular_cmds=$(help_of "$singular" | sed -n '/^All commands:/,/^$/p' | sed 1d | sed -E 's/^ *singular //; s/  .*//; s/ +$//' | grep -v '^$')
-for what in "sckw:$sckw_cmds" "ckeri:$ckeri_cmds" "the registry commands of ckeri:$registry_cmds" "singular:$singular_cmds"; do
+for what in "sckw:$sckw_cmds" "ckeri:$ckeri_cmds" "the registry commands of ckeri:$registry_cmds" "the attestation commands of ckeri:$attestation_cmds" "singular:$singular_cmds"; do
   [[ -n ${what#*:} ]] || {
     echo "FAIL: the help of ${what%%:*} gave no command list" >&2
     exit 1
@@ -189,6 +190,13 @@ judge() { # judge LINENO SEGMENT WHOLE-STATEMENT
           }
           path=(registry "${words[1]}")
         fi
+        if [[ ${words[0]} == attestation ]]; then
+          [[ ${#words[@]} -gt 1 && " $attestation_cmds " == *" ${words[1]} "* ]] || {
+            fail "page line $lineno: ckeri attestation has no command '${words[1]:-}': $statement"
+            return 0
+          }
+          path=(attestation "${words[1]}")
+        fi
       fi
       ;;
     singular)
@@ -236,9 +244,10 @@ while IFS= read -r c; do
 done <<<"$sckw_cmds"
 union+=" $(allowed_long_for ckeri)"
 while IFS= read -r c; do
-  [[ -n $c && $c != registry ]] && union+=" $(allowed_long_for ckeri "$c")"
+  [[ -n $c && $c != registry && $c != attestation ]] && union+=" $(allowed_long_for ckeri "$c")"
 done <<<"$ckeri_cmds"
 for sub in $registry_cmds; do union+=" $(allowed_long_for ckeri registry "$sub")"; done
+for sub in $attestation_cmds; do union+=" $(allowed_long_for ckeri attestation "$sub")"; done
 union+=" $(allowed_long_for singular)"
 while IFS= read -r c; do
   [[ -n $c ]] || continue
@@ -355,6 +364,8 @@ if [[ $selftest -eq 1 ]]; then
   control deployment-command 'ckeri registry deploy --vault alice.vault' 'registry deployment command'
   control singular-registry-creation 'singular registry create --vault alice.vault' 'registry deployment command'
   control invented-ckeri-registry-command 'ckeri registry frobnicate --vault alice.vault' frobnicate
+  control invented-ckeri-attestation-command 'ckeri attestation frobnicate --vault alice.vault' frobnicate
+  control flag-of-another-attestation-command 'ckeri attestation mint --frobnicate' --frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
   control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.7\.0.*$/ckeri 0.0.1/'
   control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'

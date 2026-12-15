@@ -192,6 +192,53 @@ The checkpoint line is the state of the identity's checkpoint as the script woul
 | no checkpoint          | the identity holds none, so the funds stay locked                                |
 | unsupported keys       | version 1 pays only for one current key and a threshold of one                   |
 
+## A payment needs a fresh attestation
+
+The script pays only against an attestation: a token on the chain that says the witnesses of your identity, answering at a date,
+reported exactly the state your checkpoint holds. `sckw pay` looks at the tokens of the policy named by `attestation-policy`, keeps
+those whose facts name this wallet's registry and your identifier, and judges each against the checkpoint as it is now and against
+the last instant the payment will be valid: the facts must be those of the checkpoint's state (its establishment event, its keys and
+its next-key commitments), and the instant they state, plus `attestation-window-minutes`, must not be earlier than the last instant
+the payment is valid. It reads the freshest attestation that passes, as a reference input: the token is read, never spent or burnt, so
+one attestation serves every payment while it is young enough. The payment's validity ends no later than the attestation's instant
+plus the window, and no later than twenty minutes from the chain tip.
+
+A merge needs no attestation and reads none.
+
+Mint an attestation with `ckeri attestation mint`, from a file of the replies your witnesses signed. The policy is published once per
+network with `ckeri attestation publish`, which writes the file `mint` reads as `--attestation-reference`; the commands and the
+replies are described on [ckeri's attestation page](https://github.com/lambdasistemi/cardano-keri/blob/main/docs/user/attestation-journey.md).
+
+```sh
+ckeri attestation mint --aid "$AID" --replies replies.cesr --attestation-reference attestation-reference.json --vault alice.vault --passphrase-fd 3 3<passphrase.txt
+```
+
+When no attestation passes, `sckw pay` refuses before it asks the wallet app to sign, before it merges anything, and before it sends
+anything, with one line for each reason that applies:
+
+| The line says                                                                                  | What it means                                                                                                  | What to do                                                       |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| no attestation of this identifier's checkpoint is on the chain                                 | no token of the policy states this wallet's registry and your identifier                                       | mint one with `ckeri attestation mint`                           |
+| an attestation names another state of the checkpoint (the state before an advance)             | the checkpoint has advanced since the attestation was minted: its keys are no longer the checkpoint's          | mint a new one after the advance                                 |
+| the newest attestation of the checkpoint's state is N minutes old, and the window is M minutes | it names the checkpoint's state, but its instant plus the window is behind the time the payment would be valid | mint a fresh one; or raise the window, which changes the address |
+
+The program judges the attestation again after you have signed: an attestation that ages out, or a checkpoint that advances, while
+the wallet app is open is refused before anything is built.
+
+**A known limit.** The wallet asks for no minimum number of witnesses. An attestation built from the reply of one witness counts as
+much as one built from every witness, so one lagging or compromised witness is enough to attest a state that is no longer current,
+for as long as the window lasts. The window bounds the harm; the number of witnesses is the choice of whoever mints.
+
+**Slots of one second.** The program counts a slot as one second, as the public test networks and mainnet have them, when it
+ends a payment's validity at the end of the attestation's window. On a chain whose slots are shorter, as a local development chain's,
+the validity ends earlier than the window and the payment is still accepted; on a chain whose slots are longer it would end later, and
+the script would refuse it.
+
+**A registry made under the naming of wallet 0.2.0 is not readable by this wallet.** This wallet takes the registry's name, and with
+it the asset name of your checkpoint and the name an attestation carries, from the registry's seed together with the application
+policy of its release (`application-policy`). A registry created with a release that names its registry without the application
+policy has other names: the wallet finds neither its checkpoint nor its attestations, and its funds are not spendable by this wallet.
+
 ## Pay
 
 ```sh
@@ -318,7 +365,7 @@ spend is still there.
 
 ## When it refuses
 
-Every refusal is one line on standard error and exit status 1; a mistake in the command line is exit status 2 with a pointer to the
+Every refusal is on standard error with exit status 1, one line, or one line for each reason when an attestation is missing; a mistake in the command line is exit status 2 with a pointer to the
 command's help. The ones you will meet:
 
 | Refusal says                                                                      | What to do                                                                                                                                                                                                                                                  |
@@ -327,6 +374,7 @@ command's help. The ones you will meet:
 | the vault could not be opened with that passphrase                                | the passphrase, or the file, is wrong; nothing was asked of the chain                                                                                                                                                                                       |
 | the live holder of the identity's representative asset sits at another credential | correct `checkpoint-credential` in `sckw.json`                                                                                                                                                                                                              |
 | the identity's checkpoint does not allow a payment                                | the state it names; see the table above                                                                                                                                                                                                                     |
+| no attestation, an attestation of another state, or an attestation N minutes old  | see the table in the section on attestations; the line names `ckeri attestation mint`                                                                                                                                                                       |
 | the wallet can pay at most N lovelace now                                         | only ADA-only outputs are spent; pay less                                                                                                                                                                                                                   |
 | the change would be below the minimum                                             | pay exactly the total, or leave at least the minimum                                                                                                                                                                                                        |
 | the destination has a pointer stake part                                          | the script cannot write it into the signed text; use a base or enterprise address                                                                                                                                                                           |

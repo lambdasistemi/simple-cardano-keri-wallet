@@ -389,3 +389,166 @@ test("a malformed application policy, attestation policy or attestation window i
       /"attestation-window-minutes" is a whole number of minutes, one or more/,
     );
 });
+
+test("a payment refuses a missing or malformed attestation setting before any request, as the balance does", async () => {
+  const destination =
+    "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm";
+  const cases: [Record<string, unknown>, RegExp][] = [
+    [
+      { "attestation-policy": "A7".repeat(28) },
+      /"attestation-policy" is 28 bytes/,
+    ],
+    [
+      { "attestation-policy": "a7".repeat(27) },
+      /"attestation-policy" is 28 bytes/,
+    ],
+    [
+      { "attestation-window-minutes": 0 },
+      /"attestation-window-minutes" is a whole number of minutes, one or more/,
+    ],
+    [
+      { "attestation-window-minutes": 1.5 },
+      /"attestation-window-minutes" is a whole number of minutes, one or more/,
+    ],
+    [
+      { "attestation-window-minutes": "15" },
+      /"attestation-window-minutes" is a whole number of minutes, one or more/,
+    ],
+  ];
+  for (const [changes, expected] of cases) {
+    const dir = folder({
+      "singular.json": {
+        "koios-url": "http://127.0.0.1:9",
+        "network-magic": 1,
+      },
+      "sckw.json": walletFile(changes),
+    });
+    const run = await sckw(
+      [
+        "pay",
+        "--to",
+        destination,
+        "--amount",
+        "5000000",
+        "--vault",
+        "none.vault",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(run.status, 1, JSON.stringify(changes));
+    assert.match(run.stderr, expected);
+    assert.doesNotMatch(run.stderr, /ECONNREFUSED|fetch failed/);
+  }
+  for (const key of ["attestation-policy", "attestation-window-minutes"]) {
+    const { [key]: _absent, ...without } = walletFile() as Record<
+      string,
+      unknown
+    >;
+    const dir = folder({
+      "singular.json": {
+        "koios-url": "http://127.0.0.1:9",
+        "network-magic": 1,
+      },
+      "sckw.json": without,
+    });
+    const run = await sckw(
+      [
+        "pay",
+        "--to",
+        destination,
+        "--amount",
+        "5000000",
+        "--vault",
+        "none.vault",
+      ],
+      { cwd: dir },
+    );
+    assert.equal(run.status, 1, key);
+    assert.match(run.stderr, new RegExp(`lacks "${key}"`));
+  }
+});
+
+test("a literal that JSON rounds to a whole number of minutes is refused as the fraction it is written as", async () => {
+  for (const literal of ["0.99999999999999999", "1.0", "1e0", "15.0"]) {
+    const valid = JSON.stringify(walletFile());
+    const text = valid.replace(
+      /"attestation-window-minutes":\d+/,
+      `"attestation-window-minutes":${literal}`,
+    );
+    assert.notEqual(text, valid, literal);
+    const dir = folder({
+      "singular.json": {
+        "koios-url": "http://127.0.0.1:9",
+        "network-magic": 1,
+      },
+      "sckw.json": text,
+    });
+    for (const args of [
+      ["balance"],
+      [
+        "pay",
+        "--to",
+        "addr_test1vzswt08580yuq89mf0zkgdy8g23ex25zaxuv0h68e4mmhxgs248vm",
+        "--amount",
+        "5000000",
+        "--vault",
+        "none.vault",
+      ],
+    ]) {
+      const run = await sckw(args, { cwd: dir });
+      assert.equal(run.status, 1, literal);
+      assert.match(
+        run.stderr,
+        /"attestation-window-minutes" is a whole number of minutes, one or more/,
+      );
+      assert.doesNotMatch(run.stderr, /ECONNREFUSED|fetch failed/);
+    }
+  }
+});
+
+test("the attestation window is judged by the literal JSON keeps, whatever the spelling of its key and however often it is written", async () => {
+  const keys = [
+    "attestation-window-minutes",
+    "\\u0061ttestation-window-minutes",
+    "attestation\\u002dwindow-minutes",
+    "attestation-window-\\u006dinutes",
+  ];
+  const fraction = "0.99999999999999999";
+  let fractional = 0;
+  for (const first of keys)
+    for (const second of keys)
+      for (const [a, b] of [
+        ["15", fraction],
+        [fraction, "15"],
+        [fraction, fraction],
+        ["15", "1e0"],
+      ] as const) {
+        const valid = JSON.stringify(walletFile());
+        const text = valid.replace(
+          /"attestation-window-minutes":\d+/,
+          `"${first}":${a},"${second}":${b}`,
+        );
+        assert.notEqual(text, valid);
+        const dir = folder({
+          "singular.json": {
+            "koios-url": "http://127.0.0.1:9",
+            "network-magic": 1,
+          },
+          "sckw.json": text,
+        });
+        const run = await sckw(["balance"], { cwd: dir });
+        const kept = b; // every spelling names the one key, and the last member is the one JSON keeps
+        const refused = /\bwhole number of minutes\b/.test(run.stderr);
+        // the value used is the last one written: refused exactly when that literal is not whole digits
+        assert.equal(
+          refused,
+          !/^[0-9]+$/.test(kept),
+          `${first}:${a} ${second}:${b} gave ${run.stderr}`,
+        );
+        if (refused) fractional++;
+      }
+  assert.ok(
+    fractional > 0,
+    "no fractional literal was refused: the test measures nothing",
+  );
+});

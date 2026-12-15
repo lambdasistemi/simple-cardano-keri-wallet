@@ -62,6 +62,10 @@ The text of the address is bech32 with the prefix `addr_test` on a test network 
 | The checkpoint credential                                                 | a parameter                                                  | Reading it from the output that claims to be the checkpoint: a forged output would then name its own validator.                                                                                                              |
 | The stake part                                                            | outside the parameters                                       | A parameter: the script hash, and with it every vector, would change with each stake choice.                                                                                                                                 |
 
+A registry whose name was made without the application policy, as the wallet 0.2.0 layout assumed, has other names than the ones this layout
+derives: this wallet finds neither the checkpoint of its identities nor an attestation of them, so a registry made under that naming is not
+readable by this wallet.
+
 ## Vectors
 
 The vectors below are written by the generator in this repository from the layout code and the compiled script,

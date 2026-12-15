@@ -1,3 +1,4 @@
+import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import { concat } from "./bytes.js";
 
 export type PlutusData =
@@ -85,3 +86,31 @@ export const encodePlutusData = (data: PlutusData): Uint8Array => {
   if (Array.isArray(data)) return list(data);
   return constructor(data.constr, data.fields);
 };
+
+export type Detailed = {
+  int?: string | number;
+  bytes?: string;
+  list?: Detailed[];
+  constructor?: string | number;
+  fields?: Detailed[];
+};
+
+export const plutusDataFromDetailed = (n: Detailed): PlutusData => {
+  if (n.int !== undefined) return BigInt(n.int);
+  if (n.bytes !== undefined) return new Uint8Array(Buffer.from(n.bytes, "hex"));
+  if (n.list !== undefined) return n.list.map(plutusDataFromDetailed);
+  if (n.fields !== undefined)
+    return {
+      constr: Number(n.constructor),
+      fields: n.fields.map(plutusDataFromDetailed),
+    };
+  throw new Error("a datum node of a kind Plutus data does not have");
+};
+
+/** The Plutus data that CBOR in hexadecimal writes. */
+export const plutusDataFromHex = (cbor: string): PlutusData =>
+  plutusDataFromDetailed(
+    JSON.parse(
+      C.PlutusData.from_hex(cbor).to_json(C.PlutusDatumSchema.DetailedSchema),
+    ),
+  );

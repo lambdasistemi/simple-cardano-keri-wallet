@@ -58,6 +58,15 @@ A signed spend is accepted when all of this holds:
 - The signature verifies under that key over the text the script rebuilds from the transaction.
 - A reference input holds a token of the wallet's attestation policy and carries, as its inline datum, the facts of an attestation: the datum, as it was read, hashes to the name of a token of that policy that the same output holds. The facts name the checkpoint the script authenticated (the registry's name, the identifier, the establishment event, the current keys and the next-key commitments with their thresholds), and the last valid instant is no later than the instant the attestation states plus the wallet's window in minutes; the instant itself is accepted. The release's `wallet_fresh` judges it, with no minimum count of witnesses. The attestation is read: it is neither spent nor burnt, so one attestation serves every spend that is young enough. Refusals: no attestation, a token of another policy or a datum the name does not hash, another state (including the state before the checkpoint advanced), too old, no finite upper bound.
 
+The script reads the first reference input that holds a token of the attestation policy, so `sckw pay` puts exactly one such output among
+the reference inputs: the freshest attestation, of this wallet's registry and identifier, that names the checkpoint's current state and
+is young enough for the upper bound the transaction gets. When none is, it refuses before asking for a signature, naming
+`ckeri attestation mint`.
+
+**A known limit.** Neither the script nor the wallet asks for a minimum number of witnesses: an attestation made from the reply of one
+witness is accepted as readily as one made from all of them, so one lagging or compromised witness is enough to attest a state that is no
+longer current, for as long as the window lasts.
+
 A merge is accepted when the transaction takes at least two outputs from the wallet's script, all at one address
 and all holding ADA only, and exactly one output at the script goes back to that address with ADA only, no datum,
 no reference script, and at least the sum of the inputs. Every input of the wallet in the transaction is checked

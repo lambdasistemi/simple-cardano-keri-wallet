@@ -1,7 +1,7 @@
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import { blake2b } from "@noble/hashes/blake2b";
 import type { ChainOutput, ChainParameters, Tip } from "./chain/chain.js";
-import { attestedAt } from "./attestation.js";
+import { attestedAt, validityWindowSlots } from "./attestation.js";
 import { fromHex, hex } from "./layouts/bytes.js";
 import { encodePlutusData } from "./layouts/plutus-data.js";
 import { redeemer as redeemerData } from "./layouts/redeemer.js";
@@ -47,11 +47,7 @@ export type Unsigned = {
   validUntilTime: string;
 };
 
-/**
- * How long a transaction can still be included once it is built, in slots (one second each). Short, because it is the time a person
- * must wait before it is safe to approve again after a reply was lost: a transaction cannot land after this bound.
- */
-export const validityWindowSlots = 1200;
+export { validityWindowSlots };
 
 /** The execution budget the script is given while building; evaluation tells the real one. */
 export type Budget = { memory: bigint; steps: bigint };
@@ -211,8 +207,9 @@ const fundFromVault = (builder: C.TransactionBuilder, facts: Facts): void => {
 };
 
 /**
- * The last slot a transaction can be included at: the validity window, and when an attestation is read, no later than the instant
- * it stays good for (the instant it states plus the wallet's window in minutes).
+ * The slot the transaction's validity ends at: the validity window, and when an attestation is read, no later than the instant it
+ * stays good for (the instant it states plus the wallet's window in minutes). The ledger's upper bound is exclusive and the script
+ * reads its last valid instant, one earlier: the bound may be the slot whose time is one instant past the deadline.
  */
 const lastSlot = (facts: Facts, readsAttestation: boolean): number => {
   const window = facts.tip.slot + validityWindowSlots;
@@ -225,7 +222,8 @@ const lastSlot = (facts: Facts, readsAttestation: boolean): number => {
     stated + facts.wallet.parameters.attestationWindowMinutes * 60_000;
   return Math.min(
     window,
-    facts.tip.slot + Math.floor((deadline - facts.tip.timeMilliseconds) / 1000),
+    facts.tip.slot +
+      Math.floor((deadline + 1 - facts.tip.timeMilliseconds) / 1000),
   );
 };
 

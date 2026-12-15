@@ -17,26 +17,52 @@ export type Resolved = {
   vault?: string;
 };
 
-const readJsonObject = (
-  file: string,
-  what: string,
-): Record<string, unknown> => {
-  let text: string;
+const readText = (file: string, what: string): string => {
   try {
-    text = readFileSync(file, "utf8");
+    return readFileSync(file, "utf8");
   } catch {
     throw new Refusal(`${what} ${file} cannot be read`);
   }
+};
+
+type JsonSource = (key: string) => string | undefined;
+
+/**
+ * The object a text holds, and for each of its members the literal that JSON keeps for it: the parser itself says which text it read the kept
+ * value from, whatever the spelling of the key or the number of times it is written, so a value is judged by the text it was read from.
+ */
+const parseJsonObject = (
+  text: string,
+  file: string,
+  what: string,
+): { object: Record<string, unknown>; source: JsonSource } => {
+  const read: { holder: unknown; key: string; source: string | undefined }[] =
+    [];
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(text, function (
+      this: unknown,
+      key: string,
+      value: unknown,
+      context?: { source?: string },
+    ) {
+      read.push({ holder: this, key, source: context?.source });
+      return value;
+    } as Parameters<typeof JSON.parse>[1]);
   } catch {
     throw new Refusal(`${what} ${file} is not JSON`);
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
     throw new Refusal(`${what} ${file} is not one JSON object`);
-  return parsed as Record<string, unknown>;
+  return {
+    object: parsed as Record<string, unknown>,
+    source: (key) =>
+      read.find((r) => r.holder === parsed && r.key === key)?.source,
+  };
 };
+
+const readJsonObject = (file: string, what: string): Record<string, unknown> =>
+  parseJsonObject(readText(file, what), file, what).object;
 
 /** What stands in place of the token in text sckw writes. */
 const removed = "[token removed]";
@@ -92,7 +118,13 @@ export const walletFile = (
   file: string,
   network: 0 | 1,
 ): { parameters: WalletParameters; stake?: StakePart } => {
-  const content = readJsonObject(file, "the wallet settings file");
+  // one reading of the file serves the object and the literals checked below, and the parser says which text each kept value came from
+  const fileText = readText(file, "the wallet settings file");
+  const { object: content, source } = parseJsonObject(
+    fileText,
+    file,
+    "the wallet settings file",
+  );
   for (const key of Object.keys(content))
     if (!walletKeys.includes(key))
       throw new Refusal(`${file} has a key sckw does not read: "${key}"`);
@@ -122,10 +154,13 @@ export const walletFile = (
       `${file}: "window-milliseconds" is a whole number, zero or more`,
     );
   const minutes = need("attestation-window-minutes");
+  // JSON.parse rounds a literal such as 0.99999999999999999 to the number 1: the window is judged on the literal the file holds
+  const literal = source("attestation-window-minutes");
   if (
     typeof minutes !== "number" ||
     !Number.isSafeInteger(minutes) ||
-    minutes < 1
+    minutes < 1 ||
+    !/^[0-9]+$/.test(literal ?? "")
   )
     throw new Refusal(
       `${file}: "attestation-window-minutes" is a whole number of minutes, one or more`,

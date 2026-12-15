@@ -162,10 +162,24 @@ const dataOf = (n: DetailedNode): PlutusData => {
  * (identifier, establishment event, current keys, next-key commitments) and from the parameters (the registry's name); the name is
  * computed here from the record, never typed.
  */
+export type AttestationOptions = {
+  /** The output index the attestation sits at, so that several attestations are different outputs. */
+  index?: number;
+  /** The identifier the facts name, as the datum writes it, instead of the checkpoint's. */
+  identifier?: Uint8Array;
+  /** The registry the facts name, in hexadecimal, instead of the wallet's. */
+  registry?: string;
+  /** The domain tag the facts carry, instead of the release's. */
+  domain?: string;
+  /** The name of the token the output holds, instead of the hash of the facts. */
+  tokenName?: string;
+};
+
 export const attestationOf = (
   checkpoint: ChainOutput,
   attestedAtMilliseconds: number,
   holder = "66".repeat(28),
+  options: AttestationOptions = {},
 ): ChainOutput => {
   const datum = JSON.parse(
     C.PlutusData.from_hex(checkpoint.datum!).to_json(
@@ -176,9 +190,9 @@ export const attestationOf = (
   const [current, currentThreshold, next, nextThreshold] = keys.fields;
   const record = constr(
     0,
-    utf8(attestationDomain()),
-    fromHex(registryName(parameters)),
-    dataOf(aid),
+    utf8(options.domain ?? attestationDomain()),
+    fromHex(options.registry ?? registryName(parameters)),
+    options.identifier ?? dataOf(aid),
     dataOf(sn),
     fromHex("d1".repeat(32)),
     dataOf(sn),
@@ -188,9 +202,9 @@ export const attestationOf = (
     1n,
   );
   const encoded = encodePlutusData(record);
-  const name = hex(blake2b(encoded, { dkLen: 32 }));
+  const name = options.tokenName ?? hex(blake2b(encoded, { dkLen: 32 }));
   return {
-    reference: { transactionId: "a7".repeat(32), index: 0 },
+    reference: { transactionId: "a7".repeat(32), index: options.index ?? 0 },
     address: C.EnterpriseAddress.new(
       0,
       C.Credential.from_keyhash(C.Ed25519KeyHash.from_hex(holder)),
@@ -349,6 +363,19 @@ export type WorldChanges = {
   checkpoint?: (output: ChainOutput) => ChainOutput | undefined;
   /** Replace the wallet's recorded outputs. */
   walletOutputs?: (recorded: ChainOutput[]) => ChainOutput[];
+  /**
+   * The attestations the chain holds instead of the one the world serves by default (a fresh attestation of the checkpoint, stated a
+   * minute before the tip). `attest` makes one of a checkpoint datum, stated at an instant, as the release's minting makes it.
+   */
+  attestations?: (context: {
+    checkpoint: ChainOutput;
+    tip: { slot: number; timeMilliseconds: number };
+    attest: (
+      of: ChainOutput,
+      statedMilliseconds: number,
+      options?: AttestationOptions,
+    ) => ChainOutput;
+  }) => ChainOutput[];
 };
 
 /**
@@ -383,7 +410,16 @@ export const makeWorld = async (changes: WorldChanges = {}): Promise<World> => {
       return attestationOf(checkpoint, stated);
     }
   })();
-  add([attestation]);
+  add(
+    changes.attestations
+      ? changes.attestations({
+          checkpoint: rewritten ?? checkpoint,
+          tip,
+          attest: (of, stated, options) =>
+            attestationOf(of, stated, undefined, options),
+        })
+      : [attestation],
+  );
   /** The ledger takes a transaction: its inputs are spent and its outputs exist. */
   const apply = (hex: string): void => {
     const tx = C.Transaction.from_hex(hex);

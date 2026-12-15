@@ -652,8 +652,30 @@ let
     '';
   };
 
+  # The accepted spend and each refusal, on a devnet node: the script of the wallet judges the attestation (a payment with none, with the one of
+  # the state before an advance, and with one past its window is handed to the node and refused by the script), and the program's own refusal
+  # before the signature is shown for the same three cases. The programs are those of the tutorial package: ckeri mints the attestations
+  # from replies that witness keys the journey holds have signed. Slow, so it is an app of its own, run by one job, and no flake check.
+  devnetJourney = pkgs.writeShellApplication {
+    name = "devnet-journey";
+    runtimeInputs = [
+      pkgs.nodejs
+      pkgs.coreutils
+    ];
+    text = ''
+      ${inOffchainCopy}
+      npm run --silent build
+      export JOURNEY_CKERI=${tutorial}/bin/ckeri JOURNEY_SINGULAR=${tutorial}/bin/singular JOURNEY_DEVNET=${tutorial}/bin/devnet SCKW_BLUEPRINT=${blueprint}
+      node dist/test/devnet/journey.js
+    '';
+  };
+
   # Run by a workflow step against the artifacts a release builds, which an app of the wallet itself cannot do.
   linuxApps = lib.optionalAttrs pkgs.stdenv.isLinux {
+    devnet-journey = {
+      type = "app";
+      program = lib.getExe devnetJourney;
+    };
     tutorial-shell = {
       type = "app";
       program = lib.getExe tutorialShell;
