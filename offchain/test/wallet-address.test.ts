@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { bech32Decode } from "../src/layouts/bech32.js";
-import { fromHex, hex } from "../src/layouts/bytes.js";
-import { encodePlutusData } from "../src/layouts/plutus-data.js";
+import { fromHex, hex, utf8 } from "../src/layouts/bytes.js";
+import { constr, encodePlutusData } from "../src/layouts/plutus-data.js";
 import {
   parametersData,
   walletAddress,
@@ -45,6 +45,9 @@ const preprod: WalletParameters = {
     bech32Decode(preprodCheckpointAddress).bytes.slice(1),
   ),
   windowMilliseconds: 300000,
+  applicationPolicy: "c1".repeat(28),
+  attestationPolicy: "a7".repeat(28),
+  attestationWindowMinutes: 15,
 };
 
 const parameterSets: WalletParameters[] = [
@@ -54,12 +57,14 @@ const parameterSets: WalletParameters[] = [
     network: 1,
     windowMilliseconds: 0,
     checkpointCredential: "ab".repeat(28),
+    attestationWindowMinutes: 1,
   },
   {
     ...preprod,
     seed: { ...preprod.seed, index: 0 },
     identifier: `E${"A".repeat(43)}`,
     checkpointCredential: "cd".repeat(28),
+    applicationPolicy: "c2".repeat(28),
   },
 ];
 
@@ -145,6 +150,18 @@ test("another parameter gives another script hash", () => {
   for (const changed of [
     { ...first, windowMilliseconds: first.windowMilliseconds + 1 },
     { ...first, network: 1 as const },
+    {
+      ...first,
+      applicationPolicy: `${first.applicationPolicy.slice(0, -1)}0`,
+    },
+    {
+      ...first,
+      attestationPolicy: `${first.attestationPolicy.slice(0, -1)}0`,
+    },
+    {
+      ...first,
+      attestationWindowMinutes: first.attestationWindowMinutes + 1,
+    },
     { ...first, identifier: `${first.identifier.slice(0, -1)}B` },
     { ...first, seed: { ...first.seed, index: first.seed.index + 1 } },
     { ...first, statePolicy: `${first.statePolicy.slice(0, -1)}0` },
@@ -190,4 +207,44 @@ test("a stake part adds its hash to the address and leaves the script hash alone
     walletAddress(compiledCode, p, { kind: "key", hash: "5a".repeat(27) }),
   );
   assert.equal(fromHex(plain.scriptHash).length, 28);
+});
+
+test("the parameters are the nine fields of the script's type, the attestation ones last", () => {
+  const data = parametersData(preprod);
+  assert.deepEqual(
+    encodePlutusData(data),
+    encodePlutusData(
+      constr(
+        0,
+        0n,
+        fromHex(preprod.statePolicy),
+        constr(
+          0,
+          fromHex(preprod.seed.transactionId),
+          BigInt(preprod.seed.index),
+        ),
+        utf8(preprod.identifier),
+        fromHex(preprod.checkpointCredential),
+        BigInt(preprod.windowMilliseconds),
+        fromHex(preprod.applicationPolicy),
+        fromHex(preprod.attestationPolicy),
+        BigInt(preprod.attestationWindowMinutes),
+      ),
+    ),
+  );
+});
+
+test("an attestation window below one minute and a policy that is not 28 bytes are refused", () => {
+  assert.throws(() =>
+    parametersData({ ...preprod, attestationWindowMinutes: 0 }),
+  );
+  assert.throws(() =>
+    parametersData({ ...preprod, attestationWindowMinutes: 1.5 }),
+  );
+  assert.throws(() =>
+    parametersData({ ...preprod, attestationPolicy: "a7".repeat(27) }),
+  );
+  assert.throws(() =>
+    parametersData({ ...preprod, applicationPolicy: "C1".repeat(28) }),
+  );
 });

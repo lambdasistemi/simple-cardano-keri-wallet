@@ -23,6 +23,9 @@ let
     "consumer_checkpoint_datum"
     "consumer_identity_bytes"
     "base64url"
+    # The consumer check of the attestation a signed spend reads, and the verdict rows of the release that run on it.
+    "freshness"
+    "freshness_vectors"
     # The release's published vectors and what they run on: the corpus of consumer rows, the identity vectors
     # and the datum vectors, each with the module that checks it.
     "consumer_table_interpretation"
@@ -112,6 +115,48 @@ let
             esac
           done
         } > $out/lib/sckw/corpus_tests.ak
+
+        # The verdict rows of the release's freshness vectors, the rows read out of the module itself: each runs
+        # through the wallet's check when its recorded verdict stays the verdict under the wallet's requirement
+        # (sckw/freshness_conformance says which), and the selection can never be empty or total.
+        vectors_module=$out/lib/cardano_keri/freshness_vectors.ak
+        fresh_rows=$(sed -n 's/^pub fn row_\([A-Za-z0-9_]*\)().*/\1/p' "$vectors_module")
+        fresh_row_count=$(printf '%s\n' "$fresh_rows" | grep -c .)
+        fresh_test_count=$(grep -c '^test row_' "$vectors_module")
+        if [ "$fresh_row_count" -lt 30 ] || [ "$fresh_row_count" -ne "$fresh_test_count" ]; then
+          echo "the freshness vectors module has $fresh_row_count rows and $fresh_test_count tests" >&2
+          exit 1
+        fi
+        {
+          echo '//// GENERATED from the verdict rows of the pinned release freshness vectors. DO NOT EDIT.'
+          echo '//// Each row the wallet runs must give its recorded verdict through the wallet check.'
+          echo
+          echo 'use aiken/collection/list'
+          echo 'use cardano_keri/freshness_vectors as vectors'
+          echo 'use sckw/freshness_conformance.{applied, applies, conforms}'
+          echo
+          echo 'fn rows() -> List<vectors.VerdictRow> {'
+          echo '  ['
+          for row in $fresh_rows; do
+            echo "    vectors.row_$row(),"
+          done
+          echo '  ]'
+          echo '}'
+          echo
+          echo "test freshness_selection_reaches_the_rows_of_the_release() {"
+          echo "  and {"
+          echo "    list.length(rows()) == $fresh_row_count,"
+          echo "    applied(rows()) >= 30,"
+          echo "    list.any(rows(), fn(r) { !applies(r) }),"
+          echo "  }"
+          echo "}"
+          for row in $fresh_rows; do
+            echo
+            echo "test freshness_$row() {"
+            echo "  conforms(vectors.row_$row())"
+            echo "}"
+          done
+        } > $out/lib/sckw/freshness_tests.ak
         cat > $out/build/packages/packages.toml <<'EOF'
         [[packages]]
         name = "aiken-lang/stdlib"
@@ -162,6 +207,7 @@ let
     ../offchain/test
     ../docs/vectors
     ../docs/user-guide.md
+    ../docs/evidence
     ../fixtures
   ];
   offchainRoot = "${offchainSource}/offchain";
@@ -218,8 +264,10 @@ let
   releasePrograms = builtins.head releaseShell.nativeBuildInputs;
   # The release the flake pins, as flake.lock records it for the release's source and for the programs of its shell.
   lock = builtins.fromJSON (builtins.readFile ../flake.lock);
-  releaseTag = lock.nodes.cardano-keri.original.ref;
-  releaseShellTag = lock.nodes.cardano-keri-release.original.ref;
+  releaseTag = lock.nodes.cardano-keri.original.ref or lock.nodes.cardano-keri.original.rev;
+  releaseRev = lock.nodes.cardano-keri.locked.rev;
+  releaseShellTag =
+    lock.nodes.cardano-keri-release.original.ref or lock.nodes.cardano-keri-release.original.rev;
   # the reference the page installs the tutorial package from
   tutorialRef = "main";
 
@@ -392,7 +440,7 @@ let
 
         # The release is named by its address in flake.nix and in the transcript of the run of the page, which records what was typed then; the tutorial check fails
         # when the page names another release tag than the flake pins.
-        named=$(grep -rIl 'lambdasistemi/cardano-keri/(v|wallet-)[0-9]' -E . --exclude-dir=.git | sort | paste -sd' ' || true)
+        named=$(grep -rIl 'lambdasistemi/cardano-keri/(v|wallet-)[0-9]|lambdasistemi/cardano-keri/[0-9a-f]{40}' -E . --exclude-dir=.git | sort | paste -sd' ' || true)
         if [ "$named" != "./docs/evidence/tutorial-rehearsal-transcript.txt ./flake.nix" ]; then
           echo "the release must be named in flake.nix and the rehearsal transcript only; found in: $named" >&2
           status=1
@@ -443,7 +491,7 @@ let
         }
         bash "$committed/tools/check-tutorial.sh" --self-test "$committed/docs/tutorial.md" \
           ${tutorial}/bin/sckw ${tutorial}/bin/ckeri ${tutorial}/bin/singular \
-          ${releaseTag} ${tutorialRef} ${releaseShellTag}
+          ${releaseTag} ${tutorialRef} ${releaseShellTag} ${releaseRev}
       '';
     };
 
@@ -595,8 +643,8 @@ let
       }
       # shellcheck disable=SC2016
       [ "$(entered bash -c 'printf %s "$PATH"')" = "${tutorial}/bin" ]
-      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.6.0" ]
-      [ "$(entered singular --version)" = "singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)" ]
+      [ "$(entered ckeri --version | head -n 1 | tr -d ' ')" = "ckeri0.8.0" ]
+      [ "$(entered singular --version)" = "singular 1.2.0 (commit e5562680587c098f6d3f82acfdde9f7078c5e05e)" ]
       [ "$(entered sckw --version)" = "sckw ${version} (commit ${commit})" ]
       if entered bash -c 'command -v ls' > /dev/null 2>&1; then
         echo "tutorial-shell: ls is on the PATH of the shell, which the package does not hold" >&2
@@ -606,8 +654,30 @@ let
     '';
   };
 
+  # The accepted spend and each refusal, on a devnet node: the script of the wallet judges the attestation (a payment with none, with the one of
+  # the state before an advance, and with one past its window is handed to the node and refused by the script), and the program's own refusal
+  # before the signature is shown for the same three cases. The programs are those of the tutorial package: ckeri mints the attestations
+  # from replies that witness keys the journey holds have signed. Slow, so it is an app of its own, run by one job, and no flake check.
+  devnetJourney = pkgs.writeShellApplication {
+    name = "devnet-journey";
+    runtimeInputs = [
+      pkgs.nodejs
+      pkgs.coreutils
+    ];
+    text = ''
+      ${inOffchainCopy}
+      npm run --silent build
+      export JOURNEY_CKERI=${tutorial}/bin/ckeri JOURNEY_SINGULAR=${tutorial}/bin/singular JOURNEY_DEVNET=${tutorial}/bin/devnet SCKW_BLUEPRINT=${blueprint}
+      node dist/test/devnet/journey.js
+    '';
+  };
+
   # Run by a workflow step against the artifacts a release builds, which an app of the wallet itself cannot do.
   linuxApps = lib.optionalAttrs pkgs.stdenv.isLinux {
+    devnet-journey = {
+      type = "app";
+      program = lib.getExe devnetJourney;
+    };
     tutorial-shell = {
       type = "app";
       program = lib.getExe tutorialShell;

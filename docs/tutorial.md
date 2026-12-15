@@ -20,19 +20,19 @@ The programs and what each is for:
 
 ## The versions this page was run with
 
-The page was run once on preprod with the set of the `wallet-0.2.0` tag, which exists in three repositories:
+The shell of this page is built from the `cardano-keri` release `v0.8.0`, which the wallet's flake pins, and from the `singular` release `v1.2.0`, which that `cardano-keri` release pins. The page was last rehearsed end to end on preprod with the set of the `wallet-0.2.0` tag; the transcript of that run is kept under `docs/evidence`, and the rehearsal is repeated with the release.
 
-| Repository                   | Tag            | Commit                                     | Program       |
-| ---------------------------- | -------------- | ------------------------------------------ | ------------- |
-| `simple-cardano-keri-wallet` | `wallet-0.2.0` | `ea53f07e10471af997ab60d31a6e8a753faa360b` | `sckw` 0.2.0  |
-| `cardano-keri`               | `wallet-0.2.0` | `b4cc5fc9385fbbb2377248a8f935fcba622b0bb1` | `ckeri` 0.6.0 |
-| `singular`                   | `wallet-0.2.0` | `7d2baa05343f1dbd8b46176dc84f86729654118e` | `singular`    |
+| Repository                   | Reference | Commit                                     | Program        |
+| ---------------------------- | --------- | ------------------------------------------ | -------------- |
+| `simple-cardano-keri-wallet` | `main`    | the commit of the run                      | `sckw` 0.2.0   |
+| `cardano-keri`               | `v0.8.0`  | `f98ba5155d4f442a2c528192e361b5c7da8cb7c6` | `ckeri` 0.8.0  |
+| `singular`                   | `v1.2.0`  | `e5562680587c098f6d3f82acfdde9f7078c5e05e` | `singular` 1.2 |
 
-A shell built from these tags is the tested set; the shell of this page takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. The `singular` binary of this set reports 1.1.0, but it is the commit tagged `wallet-0.2.0`, not the commit of the `v1.1.0` tag. `--version` printed these lines:
+The shell takes `ckeri` and `singular` from the second and third, and `sckw` from `main`. `--version` prints these lines:
 
 ```text
-ckeri 0.6.0
-singular 1.1.0 (commit 7d2baa05343f1dbd8b46176dc84f86729654118e)
+ckeri 0.8.0
+singular 1.2.0 (commit e5562680587c098f6d3f82acfdde9f7078c5e05e)
 sckw 0.2.0 (commit ea53f07)
 ```
 
@@ -93,7 +93,7 @@ nix --version
 
 Make a folder for everything of this page, and enter the shell of the tutorial: one package of the wallet's flake that holds `sckw`, `ckeri`,
 `singular` and the few ordinary tools the page calls, and nothing else. It is taken from `main` until the next release of `sckw`; its `ckeri` and
-`singular` are the ones of the `wallet-0.2.0` tags above.
+`singular` are the ones of the releases above.
 
 ```sh
 mkdir keri-tutorial
@@ -182,7 +182,7 @@ ckeri checkpoint --aid EK6IVeXOKVpbGSO0O_Hjr_8081aFR7ywmC3PSxuMSU-y
 | If you see                      | What to do                                                                                                                                   |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ckeri: missing --state-token`  | `singular.json` is not in the folder you are in: `cd` to the folder of this page                                                             |
-| `registry-predates-attestation` | the shell is not the one of the `wallet-0.2.0` tag: enter it again with the line of this step                                                |
+| `registry-predates-attestation` | the shell is not the one of the pinned commits: enter it again with the line of this step                                                    |
 | a Koios error or a timeout      | the provider is down or slow: run the command again in a minute; if it says too many requests, see "When Koios says too many requests" below |
 
 ### When Koios says too many requests
@@ -414,7 +414,10 @@ rm -r register-bundle.json register-witnesses
 
 The wallet address is computed from your identity and the registry. Its settings go in `sckw.json`: your identifier, the registry's
 state policy, the output the registry's creation consumed (its seed), the script hash of the checkpoint validator, and how long a
-checkpoint must have lived before a payment may rely on it. The registry of this page publishes the three values that are its own:
+checkpoint must have lived before a payment may rely on it, the application policy of the registry's release, the attestation policy that
+`ckeri attestation publish` prints as `policy-id`, and how many minutes after the instant an attestation states a payment may still rely
+on it. The registry of this page publishes the three values that are its own; the application policy and the attestation policy are the
+ones of the registry's release and of the network, set as `APPLICATION_POLICY` and `ATTESTATION_POLICY`:
 
 ```sh
 cat > sckw.json <<EOF
@@ -423,10 +426,42 @@ cat > sckw.json <<EOF
   "state-policy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
   "seed": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77#1",
   "checkpoint-credential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
-  "window-milliseconds": 300000
+  "window-milliseconds": 300000,
+  "application-policy": "$APPLICATION_POLICY",
+  "attestation-policy": "$ATTESTATION_POLICY",
+  "attestation-window-minutes": 15
 }
 EOF
 ```
+
+### Mint an attestation
+
+A payment is accepted by the script only with an attestation of the identity's checkpoint: a token that says the witnesses of your
+identifier, answering at a date, reported exactly the state the checkpoint holds. `sckw pay` reads the freshest one that passes, and
+refuses before it asks the app to sign when there is none. You mint one with `ckeri attestation mint`, from a file of the replies your
+witnesses signed; the policy is published once per network with `ckeri attestation publish`.
+
+**This step was not run for this page.** The registry this page started from was created under the naming of wallet 0.2.0, which this
+wallet does not read (the registry's name is taken from its seed together with the application policy of its release), and no attestation was minted
+for it. The commands are shown as the release documents them; the tutorial check proves that they and their flags exist in the
+programs of this page and nothing more.
+
+Each of the two commands only stages its transaction, as `ckeri registry advance` does in step 6: sign the bundle with the vault and send it
+before the next command. `mint` reads the output the publication creates, so it cannot be staged before the publication is on the chain.
+
+```sh
+ckeri attestation publish --wallet-address "$ADDRESS" --bundle publish-bundle.json --attestation-reference-out attestation-reference.json
+singular wallet sign publish-bundle.json --vault alice.vault --out publish-witnesses
+singular submit publish-bundle.json --witnesses publish-witnesses --receipt publish-receipt.json
+ckeri attestation mint --aid "$AID" --replies replies.cesr --attestation-reference attestation-reference.json --wallet-address "$ADDRESS" --bundle mint-bundle.json
+singular wallet sign mint-bundle.json --vault alice.vault --out mint-witnesses
+singular submit mint-bundle.json --witnesses mint-witnesses --receipt mint-receipt.json
+```
+
+The attestation is read by every payment while it is young enough: a payment relies on it for the window of `sckw.json` (fifteen
+minutes) after the instant it states, and the payment's validity ends then. One lagging or compromised witness is enough to attest a
+state that is no longer current for as long as the window lasts, because neither the wallet nor the script asks for a minimum number of
+witnesses.
 
 ### See the funds
 
@@ -488,13 +523,16 @@ explorer: https://preprod.cexplorer.io/tx/<the same id>
 
 ![Veridian's approval screen: the domain, the spent output, the payment, the destination and the change](images/veridian-sign-request.png)
 
-| If you see                                                       | What to do                                                                                                                                                   |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `the wallet can pay at most N lovelace now`                      | only plain ADA outputs are spent: pay less                                                                                                                   |
-| `the change would be below the minimum`                          | pay exactly the total, or leave at least the minimum                                                                                                         |
-| `the wallet app did not sign within N seconds`                   | run the command again, or raise `--timeout`                                                                                                                  |
-| `the signature does not verify under the identity's current key` | the app signed with a key the chain does not hold: see step 6, where this is the point                                                                       |
-| `the outcome of the merge or payment … is unknown`               | approve again only when `sckw balance` still lists the output the earlier text named and its chain tip is later than the time printed beside the transaction |
+| If you see                                                                                       | What to do                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `the wallet can pay at most N lovelace now`                                                      | only plain ADA outputs are spent: pay less                                                                                                                   |
+| `the change would be below the minimum`                                                          | pay exactly the total, or leave at least the minimum                                                                                                         |
+| `the wallet app did not sign within N seconds`                                                   | run the command again, or raise `--timeout`                                                                                                                  |
+| `the signature does not verify under the identity's current key`                                 | the app signed with a key the chain does not hold: see step 6, where this is the point                                                                       |
+| `no attestation of this identifier's checkpoint is on the chain`                                 | mint one with `ckeri attestation mint`: see the step above                                                                                                   |
+| `an attestation names another state of the checkpoint`                                           | the checkpoint advanced after the attestation was minted: mint a new one                                                                                     |
+| `the newest attestation of the checkpoint's state is N minutes old, and the window is M minutes` | mint a fresh one with `ckeri attestation mint`                                                                                                               |
+| `the outcome of the merge or payment … is unknown`                                               | approve again only when `sckw balance` still lists the output the earlier text named and its chain tip is later than the time printed beside the transaction |
 
 ## 6. Rotate your key
 
@@ -559,7 +597,17 @@ ckeri checkpoint --aid "$AID"
 
 ## 7. Pay with the new key
 
-Read the balance, and pay. The advance did not make the checkpoint too young: the balance is usable at once.
+The advance changed the checkpoint, so the attestation of step 5 names the state before it, and `sckw pay` refuses it, in one line that says
+the attestation names another state. Ask your witnesses for their signed replies again, now that they state the rotation, and mint a new
+attestation as in step 5 (the policy is already published, so only the minting is repeated):
+
+```sh
+ckeri attestation mint --aid "$AID" --replies replies-rotated.cesr --attestation-reference attestation-reference.json --wallet-address "$ADDRESS" --bundle mint-bundle-rotated.json
+singular wallet sign mint-bundle-rotated.json --vault alice.vault --out mint-witnesses-rotated
+singular submit mint-bundle-rotated.json --witnesses mint-witnesses-rotated --receipt mint-receipt-rotated.json
+```
+
+Then read the balance, and pay. The advance did not make the checkpoint too young: the balance is usable at once.
 
 ```sh
 sckw balance
@@ -569,10 +617,11 @@ sckw pay --to "$ADDRESS" --amount 5000000 --vault alice.vault
 **You see** `checkpoint: usable (current key …)` naming the new key, where step 5 named the old one; then the approval in the app,
 with the new key, and a confirmed transaction. The same wallet address holds the funds throughout: only the key that may move them changed.
 
-| If you see                      | What to do                                                     |
-| ------------------------------- | -------------------------------------------------------------- |
-| `checkpoint: too young until …` | wait for the time named                                        |
-| the refusal of step 6 again     | the advance is not on chain yet: read `ckeri checkpoint` again |
+| If you see                                             | What to do                                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| `checkpoint: too young until …`                        | wait for the time named                                                         |
+| the refusal of step 6 again                            | the advance is not on chain yet: read `ckeri checkpoint` again                  |
+| `an attestation names another state of the checkpoint` | the attestation is the one of step 5: mint a new one for the rotation, as above |
 
 ## What this page did not do
 

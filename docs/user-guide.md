@@ -137,18 +137,24 @@ the same address:
   "state-policy": "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
   "seed": "1cde4118536067ab99cf0e26da5c64b91133e5d4ed62ef55a247518a30991e77#1",
   "checkpoint-credential": "0670d0e4ca3769fbc0dda042d8e7392f648c1229d16a816adb996d22",
-  "window-milliseconds": 300000
+  "window-milliseconds": 300000,
+  "application-policy": "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1",
+  "attestation-policy": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+  "attestation-window-minutes": 15
 }
 ```
 
-| Key                         | Meaning                                                                                                                                                          |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `identifier`                | the identity's qualified identifier                                                                                                                              |
-| `state-policy`              | the registry's state policy, which is also the policy of every representative asset                                                                              |
-| `seed`                      | the output the registry's creation consumed: transaction id, `#`, output index                                                                                   |
-| `checkpoint-credential`     | the script hash of the checkpoint validator; the program refuses to start when the live holder of the identity's representative asset sits at another credential |
-| `window-milliseconds`       | how long a checkpoint must have lived before a payment may rely on it                                                                                            |
-| `stake-key`, `stake-script` | optional: a stake part for the wallet address                                                                                                                    |
+| Key                          | Meaning                                                                                                                                                          |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identifier`                 | the identity's qualified identifier                                                                                                                              |
+| `state-policy`               | the registry's state policy, which is also the policy of every representative asset                                                                              |
+| `seed`                       | the output the registry's creation consumed: transaction id, `#`, output index                                                                                   |
+| `checkpoint-credential`      | the script hash of the checkpoint validator; the program refuses to start when the live holder of the identity's representative asset sits at another credential |
+| `window-milliseconds`        | how long a checkpoint must have lived before a payment may rely on it                                                                                            |
+| `application-policy`         | the application policy of the registry's release: the registry's name is the hash of the seed together with it (28 bytes in lowercase hexadecimal)               |
+| `attestation-policy`         | the freshness attestation policy of the registry, as `ckeri attestation publish` and `read` print it (`policy-id`)                                               |
+| `attestation-window-minutes` | how many minutes after the instant an attestation states a payment may still rely on it; one or more                                                             |
+| `stake-key`, `stake-script`  | optional: a stake part for the wallet address                                                                                                                    |
 
 A missing setting is refused in one line that names the flag, the variable and the key that would give it. The settings of
 `singular.json` come from a flag first, then a variable (`SINGULAR_KOIOS_URL`, `SINGULAR_KOIOS_TOKEN_FILE`, `SINGULAR_NETWORK_MAGIC`,
@@ -185,6 +191,53 @@ The checkpoint line is the state of the identity's checkpoint as the script woul
 | awaiting termination   | the identity is being closed                                                     |
 | no checkpoint          | the identity holds none, so the funds stay locked                                |
 | unsupported keys       | version 1 pays only for one current key and a threshold of one                   |
+
+## A payment needs a fresh attestation
+
+The script pays only against an attestation: a token on the chain that says the witnesses of your identity, answering at a date,
+reported exactly the state your checkpoint holds. `sckw pay` looks at the tokens of the policy named by `attestation-policy`, keeps
+those whose facts name this wallet's registry and your identifier, and judges each against the checkpoint as it is now and against
+the last instant the payment will be valid: the facts must be those of the checkpoint's state (its establishment event, its keys and
+its next-key commitments), and the instant they state, plus `attestation-window-minutes`, must not be earlier than the last instant
+the payment is valid. It reads the freshest attestation that passes, as a reference input: the token is read, never spent or burnt, so
+one attestation serves every payment while it is young enough. The payment's validity ends no later than the attestation's instant
+plus the window, and no later than twenty minutes from the chain tip.
+
+A merge needs no attestation and reads none.
+
+Mint an attestation with `ckeri attestation mint`, from a file of the replies your witnesses signed. The policy is published once per
+network with `ckeri attestation publish`, which writes the file `mint` reads as `--attestation-reference`; the commands and the
+replies are described on [ckeri's attestation page](https://github.com/lambdasistemi/cardano-keri/blob/main/docs/user/attestation-journey.md).
+
+```sh
+ckeri attestation mint --aid "$AID" --replies replies.cesr --attestation-reference attestation-reference.json --vault alice.vault --passphrase-fd 3 3<passphrase.txt
+```
+
+When no attestation passes, `sckw pay` refuses before it asks the wallet app to sign, before it merges anything, and before it sends
+anything, with one line for each reason that applies:
+
+| The line says                                                                                  | What it means                                                                                                  | What to do                                                       |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| no attestation of this identifier's checkpoint is on the chain                                 | no token of the policy states this wallet's registry and your identifier                                       | mint one with `ckeri attestation mint`                           |
+| an attestation names another state of the checkpoint (the state before an advance)             | the checkpoint has advanced since the attestation was minted: its keys are no longer the checkpoint's          | mint a new one after the advance                                 |
+| the newest attestation of the checkpoint's state is N minutes old, and the window is M minutes | it names the checkpoint's state, but its instant plus the window is behind the time the payment would be valid | mint a fresh one; or raise the window, which changes the address |
+
+The program judges the attestation again after you have signed: an attestation that ages out, or a checkpoint that advances, while
+the wallet app is open is refused before anything is built.
+
+**A known limit.** The wallet asks for no minimum number of witnesses. An attestation built from the reply of one witness counts as
+much as one built from every witness, so one lagging or compromised witness is enough to attest a state that is no longer current,
+for as long as the window lasts. The window bounds the harm; the number of witnesses is the choice of whoever mints.
+
+**Slots of one second.** The program counts a slot as one second, as the public test networks and mainnet have them, when it
+ends a payment's validity at the end of the attestation's window. On a chain whose slots are shorter, as a local development chain's,
+the validity ends earlier than the window and the payment is still accepted; on a chain whose slots are longer it would end later, and
+the script would refuse it.
+
+**A registry made under the naming of wallet 0.2.0 is not readable by this wallet.** This wallet takes the registry's name, and with
+it the asset name of your checkpoint and the name an attestation carries, from the registry's seed together with the application
+policy of its release (`application-policy`). A registry created with a release that names its registry without the application
+policy has other names: the wallet finds neither its checkpoint nor its attestations, and its funds are not spendable by this wallet.
 
 ## Pay
 
@@ -253,7 +306,54 @@ all: a refusal leaves whatever was at `--out` as it was. The format of the file 
 
 ## What was recorded on preprod
 
-The run above was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
+### A payment that reads a fresh attestation
+
+This record is of a **scripted** identity. A program held the keys of the identity and of its two witnesses and made every step without a
+person: it created a registry with `ckeri` 0.8.0, registered the identity, published the attestation policy, funded the wallet, minted an
+attestation from key-state replies that its own witnesses signed, and ran the code of `sckw pay`, signing the text with the identity's key
+where a wallet app would. It shows the script accepting a real attestation on a real network. It does not show a wallet app, or witnesses
+independent of the identity's controller; the payment signed through a wallet app, further down, remains the record of the signing step.
+
+```mermaid
+flowchart LR
+    A["Create the registry"] --> B["Register the identity"]
+    B --> C["Publish the attestation policy"]
+    C --> D["Fund the wallet"]
+    D --> E["Mint an attestation"]
+    E --> F["Merge, then pay,<br/>reading the attestation"]
+```
+
+<!-- the list below is written from docs/evidence/preprod-spend.json by the run's tool; edit the record, not the list -->
+
+- The registry's booking attestation published as a reference script: [c42d5a5e…](https://preprod.cexplorer.io/tx/c42d5a5e39e4d7668d7c30fea75a1478d8e40f6e6a9842d914b73c6ce0492a4e), fee 862,637 lovelace
+- The registry's application published as a reference script: [f72e3bcb…](https://preprod.cexplorer.io/tx/f72e3bcb39f9b0f9ec9cecaeb9955515c9b5a9e8049f67ae804970ea092df80b), fee 673,921 lovelace
+- The registry's state script published as a reference script: [2de28b88…](https://preprod.cexplorer.io/tx/2de28b8855d97f9c3466905809459592f5bafe0dc7a12247bd7829e1c6155d52), fee 530,833 lovelace
+- The registry's hash proof published as a reference script: [4574de31…](https://preprod.cexplorer.io/tx/4574de3132c1e00833389e76d20fc067298ecff33030eefb6b46eb644459c9e5), fee 610,209 lovelace
+- The registry's chunk certificate published as a reference script: [d4cfd5f0…](https://preprod.cexplorer.io/tx/d4cfd5f04c5d6db8807c5c8bc069b570dc9d45e5d6fcdc0551ea89b0101105dc), fee 520,581 lovelace
+- The registry's fact policy published as a reference script: [58839c7b…](https://preprod.cexplorer.io/tx/58839c7b058d8519405739a92886ea5a8efd2d72b5ae21e4b3e159fcdc50ac82), fee 670,753 lovelace
+- The registry's change policy published as a reference script: [c9484c32…](https://preprod.cexplorer.io/tx/c9484c3236bb82dc4129abd413520df6aedb66c24a568dcb6b217cf3337f679b), fee 840,593 lovelace
+- The registry's checkpoint validator published as a reference script: [a045571d…](https://preprod.cexplorer.io/tx/a045571d1cd57726d4359e33a0913ed01f39c5a1aa9e686c0f13cd9b27bcaa24), fee 626,401 lovelace
+- The creation of the registry: its state token is minted: [dba1639f…](https://preprod.cexplorer.io/tx/dba1639f8eff6939c7911fefc86ff9356b3a646a3281ff880e13c4d489276853), fee 597,440 lovelace
+- The preparation of the registration: a proof minted into the payer's output: [7b5f4cfa…](https://preprod.cexplorer.io/tx/7b5f4cfa0953241a7642d4e0f9a0d50f14c1f009744adeea2a9c167ff0b359b1), fee 1,184,994 lovelace
+- The booking of the identity's registration: [c76b94e6…](https://preprod.cexplorer.io/tx/c76b94e644ede60a1b0fff8af27b480cd27bcce3d1f2f83dc5b4a6e9a90b80ff), fee 1,264,310 lovelace
+- The fold that gave the identity its checkpoint: [c9c1730d…](https://preprod.cexplorer.io/tx/c9c1730d9821eef1993309a7b6f41ed3da9b33178745b8134c3cd0f7be95a5f8), fee 732,396 lovelace
+- The attestation policy published as a reference script: [8763e8c8…](https://preprod.cexplorer.io/tx/8763e8c8ea5ca0a66f3f295cce749ab85e6b03d32dcce263061d8f6a3a5f8466), fee 601,145 lovelace
+- Test ADA sent to the wallet, as three outputs of 10, 6 and 4 ADA: [411d61ce…](https://preprod.cexplorer.io/tx/411d61ce9a8deea6c645db2c38caeb220312f9a532fd952261c15667da6f58f7), fee 169,373 lovelace
+- The attestation of the checkpoint, minted from the witnesses' replies: [2891dab6…](https://preprod.cexplorer.io/tx/2891dab628d1e248afa85870115dbf0f0625cdaf0b86af36b9e1fa1dfd17d3ad), fee 610,567 lovelace
+- The merge of the wallet's three outputs into one: [d0d9d231…](https://preprod.cexplorer.io/tx/d0d9d231f0c98917a090fcb75b96cebfcaa63c719087c32708c008923f3b930e), fee 788,227 lovelace
+- The payment of 4 ADA, signed by the scripted identity, reading the attestation as a reference input: [029ee882…](https://preprod.cexplorer.io/tx/029ee882cf3e9913b5f257e2859135c7f478afc1f5684feb372aac2d3c8b9914), fee 1,110,073 lovelace
+
+The payment is the last line of the list. Read it from the chain, not from this page: it spends one output of the wallet script under the
+signed-spend redeemer, lists the attestation made by the attestation transaction and the identity's checkpoint as reference inputs and
+spends neither, and its upper bound is no later than the instant the attestation states plus the wallet's window of 15 minutes. The answers
+the chain gave for each transaction are kept in [the answers of the chain](evidence/preprod-spend-chain.json), beside
+[the record of the run](evidence/preprod-spend.json). A test reads them on every build and fails when an id is edited, when a transaction is
+not the kind its line says, or when the payment does not read the attestation as a reference input inside the window.
+
+### The signing step, by a wallet app
+
+The payment below was signed through a person's wallet app. It was made before the script asked for an attestation, so it carries none; it
+stays as the record of the signing step, with the refusals that were evaluated against the script of that time. It was made with the program packaged from the pushed commit: `sckw --version` printed `sckw 0.1.0 (commit 32a3d80)`.
 Everything below is that run. The balance shown earlier on this page was printed by the program packaged from the later commit
 `8f2d9dc`, which adds the chain tip line; the code that merges and pays is the same in both.
 
@@ -312,7 +412,7 @@ spend is still there.
 
 ## When it refuses
 
-Every refusal is one line on standard error and exit status 1; a mistake in the command line is exit status 2 with a pointer to the
+Every refusal is on standard error with exit status 1, one line, or one line for each reason when an attestation is missing; a mistake in the command line is exit status 2 with a pointer to the
 command's help. The ones you will meet:
 
 | Refusal says                                                                      | What to do                                                                                                                                                                                                                                                  |
@@ -321,6 +421,7 @@ command's help. The ones you will meet:
 | the vault could not be opened with that passphrase                                | the passphrase, or the file, is wrong; nothing was asked of the chain                                                                                                                                                                                       |
 | the live holder of the identity's representative asset sits at another credential | correct `checkpoint-credential` in `sckw.json`                                                                                                                                                                                                              |
 | the identity's checkpoint does not allow a payment                                | the state it names; see the table above                                                                                                                                                                                                                     |
+| no attestation, an attestation of another state, or an attestation N minutes old  | see the table in the section on attestations; the line names `ckeri attestation mint`                                                                                                                                                                       |
 | the wallet can pay at most N lovelace now                                         | only ADA-only outputs are spent; pay less                                                                                                                                                                                                                   |
 | the change would be below the minimum                                             | pay exactly the total, or leave at least the minimum                                                                                                                                                                                                        |
 | the destination has a pointer stake part                                          | the script cannot write it into the signed text; use a base or enterprise address                                                                                                                                                                           |

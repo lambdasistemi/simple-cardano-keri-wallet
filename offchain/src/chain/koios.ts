@@ -127,6 +127,19 @@ export const koios = (
       return rows.map(output);
     },
 
+    async holdersOfPolicy(policy) {
+      const names = (await ask(
+        "GET",
+        `/policy_asset_list?_asset_policy=${policy}`,
+      )) as { asset_name: string | null }[];
+      if (names.length === 0) return [];
+      const rows = (await ask("POST", "/asset_utxos", {
+        _asset_list: names.map((n) => [policy, n.asset_name ?? ""]),
+        _extended: true,
+      })) as KoiosOutput[];
+      return rows.map(output);
+    },
+
     async evaluate(transactionHex): Promise<Evaluation> {
       const body = (await ask("POST", "/ogmios", {
         jsonrpc: "2.0",

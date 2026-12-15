@@ -45,6 +45,14 @@ pub type LiveCheckpoint {
   datum_cbor: ByteArray,
 }
 
+/// The checkpoint recorded from the registry the wallet fixtures belong to, exactly as the chain index returned it.
+pub type RecordedCheckpoint {
+  parameters: Parameters,
+  output: Output,
+  born_at: Int,
+  current_key: ByteArray,
+}
+
 /// A destination no signed text can name: a valid address whose stake part is a pointer.
 pub type RefusedDestination {
   id: ByteArray,

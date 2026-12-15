@@ -1,11 +1,22 @@
 import { createPublicKey, verify } from "node:crypto";
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import type { Chain, ChainOutput, Evaluation } from "./chain/chain.js";
+import {
+  chooseAttestation,
+  findAttestations,
+  refusalLines,
+  type Chosen,
+  type Refused,
+} from "./attestation.js";
 import { checkpointHolder } from "./balance.js";
-import { describeCheckpoint, judgeCheckpoint } from "./checkpoint.js";
+import {
+  describeCheckpoint,
+  judgeCheckpoint,
+  registryName,
+} from "./checkpoint.js";
 import { bech32Decode } from "./layouts/bech32.js";
 import { decodeKey } from "./layouts/cesr.js";
-import { concat, fromHex } from "./layouts/bytes.js";
+import { concat, fromHex, hex, utf8 } from "./layouts/bytes.js";
 import { signedText } from "./layouts/signed-text.js";
 import { Refusal } from "./refusal.js";
 import {
@@ -180,6 +191,8 @@ const run = async (
   const gather = async (): Promise<{
     facts: Facts;
     usable: ReturnType<typeof judgeCheckpoint>;
+    /** The attestation a payment would read now, or why there is none. */
+    attestation: Chosen | Refused;
   }> => {
     const [params, tip, holder, vaultOutputs] = [
       await chain.parameters(),
@@ -188,17 +201,46 @@ const run = async (
       await chain.outputsAt(vaultAddress),
     ];
     const usable = judgeCheckpoint(holder, parameters, tip.timeMilliseconds);
+    const registry = registryName(parameters);
+    const attestation: Chosen | Refused =
+      holder?.datum === undefined
+        ? { kind: "refused", reasons: [{ kind: "none" }] }
+        : chooseAttestation(
+            await findAttestations(
+              chain,
+              parameters.attestationPolicy,
+              registry,
+              hex(utf8(parameters.identifier)),
+            ),
+            {
+              policy: parameters.attestationPolicy,
+              registry,
+              checkpoint: holder.datum,
+            },
+            parameters.attestationWindowMinutes,
+            tip.timeMilliseconds,
+          );
     return {
       usable,
+      attestation,
       facts: {
         wallet,
         chain: params,
         tip,
         vault: { address: vaultAddress, outputs: vaultOutputs },
         checkpoint: holder as ChainOutput,
+        ...(attestation.kind === "chosen"
+          ? { attestation: attestation.found.output }
+          : {}),
       },
     };
   };
+
+  /** No attestation lets a payment through: one line per reason, each saying what to do. */
+  const noAttestation = (refused: Refused): Refusal =>
+    new Refusal(
+      refusalLines(refused, parameters.attestationWindowMinutes).join("\n"),
+    );
 
   const evaluated = async (
     build: (budget?: Budget) => Unsigned,
@@ -276,6 +318,8 @@ const run = async (
     throw new Refusal(
       `the identity's checkpoint does not allow a payment: ${describeCheckpoint(start.usable)}`,
     );
+  if (start.attestation.kind === "refused")
+    throw noAttestation(start.attestation);
   if (!start.facts.vault.outputs.some(isPlainAda))
     throw new Refusal(
       `the vault holds no plain ADA output to pay the fee: send ADA to ${vaultAddress}`,
@@ -340,6 +384,10 @@ const run = async (
         "the wallet holds no output it can spend after the merge",
       );
     checkCovers(spent.lovelace, "after the merge");
+    // a merge takes several slots to confirm: the attestation read before it may have gone out of its window by the time the person is asked
+    const settled = await gather();
+    if (settled.attestation.kind === "refused")
+      throw noAttestation(settled.attestation);
     const text = signedText({
       spent: spent.reference,
       paymentAddress: request.to,
@@ -379,6 +427,9 @@ const run = async (
       throw new Refusal(
         `the signature does not verify under the identity's current key ${now.usable.key.slice(0, 8)}… held by its checkpoint: the wallet app signed with another key or another identity; no payment was built or sent`,
       );
+    // the attestation read before the person was asked may have aged out, or the checkpoint may have advanced, while they signed
+    if (now.attestation.kind === "refused")
+      throw noAttestation(now.attestation);
 
     const unsigned = await evaluated(
       (budget) =>

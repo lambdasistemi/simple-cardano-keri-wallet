@@ -11,6 +11,9 @@ export type WalletParameters = {
   identifier: string;
   checkpointCredential: string;
   windowMilliseconds: number;
+  applicationPolicy: string;
+  attestationPolicy: string;
+  attestationWindowMinutes: number;
 };
 
 export type StakePart = { kind: "key" | "script"; hash: string };
@@ -21,7 +24,7 @@ const hash28 = (text: string, what: string): Uint8Array => {
   return fromHex(text);
 };
 
-/** The one argument the script is applied to: constructor 0 with the six parameters, in this order. */
+/** The one argument the script is applied to: constructor 0 with the nine parameters, in this order. */
 export const parametersData = (p: WalletParameters): PlutusData => {
   if (p.network !== 0 && p.network !== 1) throw new Error("network is 0 or 1");
   if (!/^[0-9a-f]{64}$/.test(p.seed.transactionId))
@@ -32,6 +35,13 @@ export const parametersData = (p: WalletParameters): PlutusData => {
     throw new Error("identifier: non-empty printable ASCII");
   if (!Number.isSafeInteger(p.windowMilliseconds) || p.windowMilliseconds < 0)
     throw new Error("window");
+  if (
+    !Number.isSafeInteger(p.attestationWindowMinutes) ||
+    p.attestationWindowMinutes < 1
+  )
+    throw new Error(
+      "attestation window: a whole number of minutes, one or more",
+    );
   return constr(
     0,
     BigInt(p.network),
@@ -40,6 +50,9 @@ export const parametersData = (p: WalletParameters): PlutusData => {
     utf8(p.identifier),
     hash28(p.checkpointCredential, "checkpoint credential"),
     BigInt(p.windowMilliseconds),
+    hash28(p.applicationPolicy, "application policy"),
+    hash28(p.attestationPolicy, "attestation policy"),
+    BigInt(p.attestationWindowMinutes),
   );
 };
 

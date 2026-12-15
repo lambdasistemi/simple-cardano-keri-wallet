@@ -28,7 +28,8 @@ flowchart TB
     time -->|"yes"| exact{"Payment and change exact?"}
     exact -->|"yes"| key{"One consumable checkpoint with one current key?"}
     key -->|"yes"| sig{"Signature of the rebuilt text verifies?"}
-    sig -->|"yes"| ok["Accepted"]
+    sig -->|"yes"| fresh{"A minted attestation of that checkpoint's state, young enough for the upper bound?"}
+    fresh -->|"yes"| ok["Accepted"]
     form -->|"merge"| many{"Two or more ADA-only inputs, one output back, nothing lost?"}
     many -->|"yes"| ok
     one -->|"no"| no["Refused"]
@@ -36,6 +37,7 @@ flowchart TB
     exact -->|"no"| no
     key -->|"no"| no
     sig -->|"no"| no
+    fresh -->|"no"| no
     many -->|"no"| no
 ```
 
@@ -44,6 +46,7 @@ A signed spend is accepted when all of this holds:
 - The spent output is the only input of the transaction locked by a script, whatever its stake part: every other input is locked by a key.
   Another script's spend in the same transaction could share this payment output, so no payment of this wallet can be met by it.
 - The transaction has a lower validity bound, and that bound is "now" for the checkpoint.
+- The transaction has a finite upper validity bound: the last instant it is valid at (the bound itself when inclusive, one less when exclusive). Without one the transaction is refused.
 - The payment output holds exactly the named lovelace and nothing else: no token, no datum, no reference script.
 - When something returns, one other output goes back to the full address of the spent output with exactly the
   spent value minus the payment, and no datum or reference script. When nothing returns there is no change output.
@@ -53,6 +56,16 @@ A signed spend is accepted when all of this holds:
 - That checkpoint has exactly one current key, with the unweighted threshold one, written as a CESR key of code
   `D` that decodes to 32 bytes.
 - The signature verifies under that key over the text the script rebuilds from the transaction.
+- A reference input holds a token of the wallet's attestation policy and carries, as its inline datum, the facts of an attestation: the datum, as it was read, hashes to the name of a token of that policy that the same output holds. The facts name the checkpoint the script authenticated (the registry's name, the identifier, the establishment event, the current keys and the next-key commitments with their thresholds), and the last valid instant is no later than the instant the attestation states plus the wallet's window in minutes; the instant itself is accepted. The release's `wallet_fresh` judges it, with no minimum count of witnesses. The attestation is read: it is neither spent nor burnt, so one attestation serves every spend that is young enough. Refusals: no attestation, a token of another policy or a datum the name does not hash, another state (including the state before the checkpoint advanced), too old, no finite upper bound.
+
+The script reads the first reference input that holds a token of the attestation policy, so `sckw pay` puts exactly one such output among
+the reference inputs: the freshest attestation, of this wallet's registry and identifier, that names the checkpoint's current state and
+is young enough for the upper bound the transaction gets. When none is, it refuses before asking for a signature, naming
+`ckeri attestation mint`.
+
+**A known limit.** Neither the script nor the wallet asks for a minimum number of witnesses: an attestation made from the reply of one
+witness is accepted as readily as one made from all of them, so one lagging or compromised witness is enough to attest a state that is no
+longer current, for as long as the window lasts.
 
 A merge is accepted when the transaction takes at least two outputs from the wallet's script, all at one address
 and all holding ADA only, and exactly one output at the script goes back to that address with ADA only, no datum,

@@ -8,10 +8,10 @@ export type Signer = {
 
 const pkcs8Prefix = fromHex("302e020100300506032b657004220420");
 
-/** An Ed25519 signer whose key is the given byte repeated 32 times: fixed test keys, never used elsewhere. */
-export const testSigner = (byte: number): Signer => {
+/** The Ed25519 signer of a 32-byte seed. */
+export const signerFromSeed = (seed: Uint8Array): Signer => {
   const key = createPrivateKey({
-    key: Buffer.from(concat(pkcs8Prefix, new Uint8Array(32).fill(byte))),
+    key: Buffer.from(concat(pkcs8Prefix, seed)),
     format: "der",
     type: "pkcs8",
   });
@@ -23,3 +23,7 @@ export const testSigner = (byte: number): Signer => {
     sign: (message) => new Uint8Array(sign(null, message, key)),
   };
 };
+
+/** An Ed25519 signer whose key is the given byte repeated 32 times: fixed test keys, never used elsewhere. */
+export const testSigner = (byte: number): Signer =>
+  signerFromSeed(new Uint8Array(32).fill(byte));

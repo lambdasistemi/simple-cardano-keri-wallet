@@ -46,6 +46,7 @@ test("the preimages of the pinned release's identity vectors are written byte fo
       input: {
         statePolicy: string;
         seed: { transactionId: string; outputIndex: number };
+        applicationPolicy: string;
       };
     }[];
   };
@@ -59,7 +60,12 @@ test("the preimages of the pinned release's identity vectors are written byte fo
       fromHex(v.input.seed.transactionId),
       BigInt(v.input.seed.outputIndex),
     );
-    assert.equal(hex(encodePlutusData(constr(0, seed))), v.statePreimage);
+    assert.equal(
+      hex(
+        encodePlutusData(constr(0, seed, fromHex(v.input.applicationPolicy))),
+      ),
+      v.statePreimage,
+    );
     const registry = constr(
       0,
       fromHex(v.input.statePolicy),

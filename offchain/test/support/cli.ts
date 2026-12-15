@@ -29,6 +29,9 @@ export const walletFile = (
   seed: `${parameters.seed.transactionId}#${parameters.seed.index}`,
   "checkpoint-credential": parameters.checkpointCredential,
   "window-milliseconds": parameters.windowMilliseconds,
+  "application-policy": parameters.applicationPolicy,
+  "attestation-policy": parameters.attestationPolicy,
+  "attestation-window-minutes": parameters.attestationWindowMinutes,
   ...changes,
 });
 

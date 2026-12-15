@@ -11,6 +11,14 @@ import type {
 } from "../../src/chain/chain.js";
 import { koios } from "../../src/chain/koios.js";
 import { replayTransport, type Recording } from "../../src/chain/transport.js";
+import { blake2b } from "@noble/hashes/blake2b";
+import { registryName, representativeAsset } from "../../src/checkpoint.js";
+import { fromHex, hex, utf8 } from "../../src/layouts/bytes.js";
+import {
+  constr,
+  encodePlutusData,
+  type PlutusData,
+} from "../../src/layouts/plutus-data.js";
 import type { WalletParameters } from "../../src/layouts/wallet-address.js";
 import { Decrypter } from "age-encryption";
 import { openVault, type Vault } from "../../src/vault.js";
@@ -20,17 +28,20 @@ const root = new URL("../../../../", import.meta.url);
 const read = (path: string): string =>
   readFileSync(new URL(path, root), "utf8");
 
-/** The answers recorded from preprod: the tip, the protocol parameters, the wallet's outputs, the vault's, the holder. */
-export const recording: Recording = JSON.parse(
-  read("fixtures/preprod/recordings/wallet-v1.json"),
-);
-
 const addressVector = JSON.parse(
   read("docs/vectors/wallet-address-v1.json"),
 ).vectors.find((v: { id: string }) => v.id === "preprod-without-stake-part");
 
 export const parameters: WalletParameters = addressVector.parameters;
 export const walletAddress: string = addressVector.address;
+
+/** The policy and name of the asset the wallet's checkpoint holds, under the naming of the pinned release. */
+export const checkpointAsset = representativeAsset(parameters);
+
+/** The answers recorded from preprod: the tip, the protocol parameters, the wallet's outputs, the vault's, the holder. */
+export const recording: Recording = JSON.parse(
+  read("fixtures/preprod/recordings/wallet-v1.json"),
+);
 
 export const blueprintCode = (): string => {
   const path = process.env.SCKW_BLUEPRINT;
@@ -88,11 +99,101 @@ const recorded = koios(replayTransport(recording));
 /** The datum of the checkpoint as the recorded answer holds it, in hexadecimal. */
 export const recordedCheckpoint = async (): Promise<ChainOutput> => {
   const [holder] = await recorded.holdersOf(
-    "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
-    "9e3c09556968fe1b0d7efc47bfdedbe17f909210ae9effa75205163593f8fe46",
+    checkpointAsset.policy,
+    checkpointAsset.name,
   );
   if (!holder) throw new Error("the recording holds no checkpoint");
   return holder;
+};
+
+// ------------------------------------------------------------------ an attestation of the recorded checkpoint
+
+/** The domain tag of the token name, read from the pinned release's library that hashes it. */
+const attestationDomain = (): string => {
+  const release = process.env.SCKW_PINNED_RELEASE;
+  if (!release)
+    throw new Error("SCKW_PINNED_RELEASE must name the pinned release");
+  const source = readFileSync(
+    join(release, "onchain/lib/cardano_keri/freshness.ak"),
+    "utf8",
+  );
+  const found = /pub const attestation_domain: ByteArray =\s*"([^"]+)"/.exec(
+    source,
+  );
+  if (!found) throw new Error("the pinned release names no attestation domain");
+  return found[1]!;
+};
+
+type DetailedNode = any;
+
+const dataOf = (n: DetailedNode): PlutusData => {
+  if (n.int !== undefined) return BigInt(n.int);
+  if (n.bytes !== undefined) return fromHex(n.bytes);
+  if (Array.isArray(n.list)) return n.list.map(dataOf);
+  if (Array.isArray(n.fields))
+    return constr(Number(n.constructor), ...n.fields.map(dataOf));
+  throw new Error("a datum node of a kind the world does not read");
+};
+
+/**
+ * An attestation of the state a checkpoint datum holds, as the release's minting makes one: the token is named by the hash of the
+ * facts record, and the output that holds it carries the record as its inline datum. The facts are read from the checkpoint's datum
+ * (identifier, establishment event, current keys, next-key commitments) and from the parameters (the registry's name); the name is
+ * computed here from the record, never typed.
+ */
+export type AttestationOptions = {
+  /** The output index the attestation sits at, so that several attestations are different outputs. */
+  index?: number;
+  /** The identifier the facts name, as the datum writes it, instead of the checkpoint's. */
+  identifier?: Uint8Array;
+  /** The registry the facts name, in hexadecimal, instead of the wallet's. */
+  registry?: string;
+  /** The domain tag the facts carry, instead of the release's. */
+  domain?: string;
+  /** The name of the token the output holds, instead of the hash of the facts. */
+  tokenName?: string;
+};
+
+export const attestationOf = (
+  checkpoint: ChainOutput,
+  attestedAtMilliseconds: number,
+  holder = "66".repeat(28),
+  options: AttestationOptions = {},
+): ChainOutput => {
+  const datum = JSON.parse(
+    C.PlutusData.from_hex(checkpoint.datum!).to_json(
+      C.PlutusDatumSchema.DetailedSchema,
+    ),
+  );
+  const [aid, sn, , , , , , , keys] = datum.fields[0].fields;
+  const [current, currentThreshold, next, nextThreshold] = keys.fields;
+  const record = constr(
+    0,
+    utf8(options.domain ?? attestationDomain()),
+    fromHex(options.registry ?? registryName(parameters)),
+    options.identifier ?? dataOf(aid),
+    dataOf(sn),
+    fromHex("d1".repeat(32)),
+    dataOf(sn),
+    constr(0, dataOf(current), dataOf(currentThreshold)),
+    constr(0, dataOf(next), dataOf(nextThreshold)),
+    BigInt(attestedAtMilliseconds),
+    1n,
+  );
+  const encoded = encodePlutusData(record);
+  const name = options.tokenName ?? hex(blake2b(encoded, { dkLen: 32 }));
+  return {
+    reference: { transactionId: "a7".repeat(32), index: options.index ?? 0 },
+    address: C.EnterpriseAddress.new(
+      0,
+      C.Credential.from_keyhash(C.Ed25519KeyHash.from_hex(holder)),
+    )
+      .to_address()
+      .to_bech32(),
+    lovelace: 2_000_000n,
+    assets: [{ policy: parameters.attestationPolicy, name, quantity: 1n }],
+    datum: hex(encoded),
+  };
 };
 
 const key = (r: { transactionId: string; index: number }): string =>
@@ -241,6 +342,19 @@ export type WorldChanges = {
   checkpoint?: (output: ChainOutput) => ChainOutput | undefined;
   /** Replace the wallet's recorded outputs. */
   walletOutputs?: (recorded: ChainOutput[]) => ChainOutput[];
+  /**
+   * The attestations the chain holds instead of the one the world serves by default (a fresh attestation of the checkpoint, stated a
+   * minute before the tip). `attest` makes one of a checkpoint datum, stated at an instant, as the release's minting makes it.
+   */
+  attestations?: (context: {
+    checkpoint: ChainOutput;
+    tip: { slot: number; timeMilliseconds: number };
+    attest: (
+      of: ChainOutput,
+      statedMilliseconds: number,
+      options?: AttestationOptions,
+    ) => ChainOutput;
+  }) => ChainOutput[];
 };
 
 /**
@@ -265,6 +379,26 @@ export const makeWorld = async (changes: WorldChanges = {}): Promise<World> => {
     ? changes.checkpoint(checkpoint)
     : checkpoint;
   if (rewritten) add([rewritten]);
+  // an attestation of the state of the checkpoint the world serves (the recorded one, or the one a test rewrites to sign with a throwaway key), stated a minute before the tip
+  const stated = tip.timeMilliseconds - 60_000;
+  const attestation = (() => {
+    // a rewritten datum that is not a live checkpoint (termination pending) has no state to attest: the recorded one is attested
+    try {
+      return attestationOf(rewritten ?? checkpoint, stated);
+    } catch {
+      return attestationOf(checkpoint, stated);
+    }
+  })();
+  add(
+    changes.attestations
+      ? changes.attestations({
+          checkpoint: rewritten ?? checkpoint,
+          tip,
+          attest: (of, stated, options) =>
+            attestationOf(of, stated, undefined, options),
+        })
+      : [attestation],
+  );
   /** The ledger takes a transaction: its inputs are spent and its outputs exist. */
   const apply = (hex: string): void => {
     const tx = C.Transaction.from_hex(hex);
@@ -323,6 +457,10 @@ export const makeWorld = async (changes: WorldChanges = {}): Promise<World> => {
     holdersOf: async (policy, name) =>
       [...outputs.values()].filter((o) =>
         o.assets.some((a) => a.policy === policy && a.name === name),
+      ),
+    holdersOfPolicy: async (policy) =>
+      [...outputs.values()].filter((o) =>
+        o.assets.some((a) => a.policy === policy),
       ),
     evaluate: async (hex) => {
       const evaluation = evaluateWithAiken(hex, [...outputs.values()], tip);

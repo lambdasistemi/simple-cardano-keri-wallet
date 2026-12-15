@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as C from "@emurgo/cardano-serialization-lib-nodejs";
 import type { ChainOutput } from "../src/chain/chain.js";
+import { attestedAt } from "../src/attestation.js";
 import { judgeCheckpoint } from "../src/checkpoint.js";
 import { fromHex, hex } from "../src/layouts/bytes.js";
 import { encodeKey } from "../src/layouts/cesr.js";
@@ -36,6 +37,8 @@ import {
   parameters,
   wallet,
   walletAddress,
+  checkpointAsset,
+  type AttestationOptions,
   type World,
   type WorldChanges,
 } from "./support/world.js";
@@ -78,11 +81,11 @@ const factsOf = async (
   checkpoint?: ChainOutput,
 ): Promise<Facts> => {
   const vaultAddress = await independentVaultAddress();
-  const asset = {
-    policy: "7d80a4f24efd11171d8cbba9ad46cff79b444bd1316430bc00f0d57f",
-    name: "9e3c09556968fe1b0d7efc47bfdedbe17f909210ae9effa75205163593f8fe46",
-  };
+  const asset = checkpointAsset;
   const [holder] = await world.chain.holdersOf(asset.policy, asset.name);
+  const [attestation] = await world.chain.holdersOfPolicy(
+    parameters.attestationPolicy,
+  );
   return {
     wallet: wallet(),
     chain: await world.chain.parameters(),
@@ -92,6 +95,7 @@ const factsOf = async (
       outputs: await world.chain.outputsAt(vaultAddress),
     },
     checkpoint: checkpoint ?? holder!,
+    ...(attestation ? { attestation } : {}),
   };
 };
 
@@ -393,7 +397,7 @@ test("the signed payment the program builds is accepted by the compiled script",
     (i) => `${i.transaction_id().to_hex()}#${i.index()}` === referenceOf(spent),
   );
   assert.equal(walletInputs.length, 1);
-  assert.equal(body.reference_inputs()?.len(), 1);
+  assert.equal(body.reference_inputs()?.len(), 2);
   assert.ok(
     body.script_data_hash(),
     "a script transaction carries the hash of its script data",
@@ -429,6 +433,66 @@ test("the fee covers the size of the signed transaction and the cost of the scri
     BigInt(tx.body().fee().to_str()) >= minimum,
     `fee ${tx.body().fee().to_str()} below ${minimum}`,
   );
+});
+
+test("the payment reads the attestation as a reference input, ends its validity inside the attestation's window, and neither spends nor burns it", async () => {
+  const world = await worldOf();
+  const facts = await factsOf(world);
+  const { spent, amount, text } = await spentOf(world);
+  const unsigned = buildPayment(
+    facts,
+    spent,
+    { to: destination, amount },
+    owner.sign(text),
+  );
+  const attestation = facts.attestation!;
+  const stated = attestedAt(attestation)!;
+  const body = C.Transaction.from_hex(unsigned.hex).body();
+  const references = Array.from(
+    { length: body.reference_inputs()!.len() },
+    (_, i) =>
+      referenceOf({
+        reference: inputRef(body.reference_inputs()!.get(i)),
+      } as ChainOutput),
+  );
+  assert.ok(
+    references.includes(referenceOf(attestation)),
+    "the attestation is a reference input",
+  );
+  const inputs = Array.from({ length: body.inputs().len() }, (_, i) =>
+    referenceOf({ reference: inputRef(body.inputs().get(i)) } as ChainOutput),
+  );
+  assert.ok(
+    !inputs.includes(referenceOf(attestation)),
+    "the attestation is not spent",
+  );
+  const deadline = stated + parameters.attestationWindowMinutes * 60_000;
+  assert.ok(
+    Date.parse(unsigned.validUntilTime) <= deadline,
+    `valid until ${unsigned.validUntilTime}, past the attestation's deadline ${new Date(deadline).toISOString()}`,
+  );
+  assert.ok(
+    Date.parse(unsigned.validUntilTime) > deadline - 2_000,
+    "the validity ends at the deadline, the latest the script allows",
+  );
+  assert.equal(body.mint(), undefined, "nothing is burnt");
+});
+
+test("without the attestation the compiled script refuses the same payment, and with it accepts: the attestation is what the script asks for", async () => {
+  const world = await worldOf();
+  const facts = await factsOf(world);
+  const { spent, amount, text } = await spentOf(world);
+  const { attestation: _read, ...without } = facts;
+  const build = (f: typeof facts) =>
+    buildPayment(f, spent, { to: destination, amount }, owner.sign(text));
+  assert.equal((await evaluate(world, build(facts).hex)).ok, true);
+  refusedByValidator(await evaluate(world, build(without).hex));
+});
+
+// the position of a transaction input, as a reference
+const inputRef = (i: C.TransactionInput) => ({
+  transactionId: i.transaction_id().to_hex(),
+  index: i.index(),
 });
 
 const refusedByValidator = (
@@ -518,6 +582,8 @@ const withSecondSignedSpend = (
   if (dataHash) rebuilt.set_script_data_hash(dataHash);
   const start = body.validity_start_interval_bignum();
   if (start) rebuilt.set_validity_start_interval_bignum(start);
+  const ttl = body.ttl_bignum();
+  if (ttl) rebuilt.set_ttl(ttl);
   const witnesses = tx.witness_set();
   const firstRedeemer = witnesses.redeemers()!.get(0);
   const redeemers = C.Redeemers.new();
@@ -583,6 +649,18 @@ test("two wallet outputs each signed for on its own are accepted one at a time a
     signature: owner.sign(textOf(second)),
     amount,
   });
+  // the rule named is the only one broken: the rebuilt body keeps the finite upper bound and the attestation reference
+  const bodyOf = (hex: string) => C.Transaction.from_hex(hex).body();
+  assert.equal(
+    bodyOf(together).ttl_bignum()?.to_str(),
+    bodyOf(alone(spent).hex).ttl_bignum()?.to_str(),
+    "the upper bound survives the rebuild",
+  );
+  assert.equal(
+    bodyOf(together).reference_inputs()?.len(),
+    bodyOf(alone(spent).hex).reference_inputs()?.len(),
+    "the attestation reference survives the rebuild",
+  );
   refusedByValidator(await evaluate(world, together));
 });
 
@@ -790,6 +868,11 @@ test("one approval over one output: a transaction that spends two wallet outputs
     "the control: the one spend alone is accepted",
   );
   const together = withSecondSignedSpend(alone.hex, spent, second, undefined);
+  assert.equal(
+    C.Transaction.from_hex(together).body().ttl_bignum()?.to_str(),
+    C.Transaction.from_hex(alone.hex).body().ttl_bignum()?.to_str(),
+    "the upper bound survives the rebuild",
+  );
   const verdict = await evaluate(world, together);
   refusedByValidator(verdict);
   // the spend that fails is the first, the one whose text and signature are exactly those the owner approved: the only thing
@@ -1319,4 +1402,313 @@ test("a refusal about a transaction of unknown outcome says after what time it c
       return true;
     },
   );
+});
+
+// ------------------------------------------------------------------ the attestation: found, judged, and refused before the signature
+
+const minute = 60_000;
+const window = parameters.attestationWindowMinutes;
+const mint = /ckeri attestation mint/;
+
+/** The world with the attestations a test lists, made of the checkpoint the world serves, relative to the chain tip. */
+const attested = (
+  list: (c: {
+    checkpoint: ChainOutput;
+    tip: number;
+    attest: (
+      of: ChainOutput,
+      statedMilliseconds: number,
+      options?: AttestationOptions,
+    ) => ChainOutput;
+  }) => ChainOutput[],
+): Promise<World> =>
+  worldOf({
+    attestations: (c) =>
+      list({
+        checkpoint: c.checkpoint,
+        tip: c.tip.timeMilliseconds,
+        attest: c.attest,
+      }),
+  });
+
+/** A payment is refused before the owner is asked and before anything is submitted, saying why. */
+const refusedBeforeSignature = async (
+  world: World,
+  ...patterns: RegExp[]
+): Promise<string> => {
+  const { entered, builders } = watched();
+  const shown: Uint8Array[] = [];
+  let message = "";
+  await assert.rejects(
+    pay(
+      { ...deps(world, approverBy(owner, shown)), builders },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(error instanceof Refusal, error.message);
+      message = error.message;
+      return true;
+    },
+  );
+  assert.equal(shown.length, 0, "the owner was asked to sign");
+  assert.equal(world.submitted.length, 0, "something was submitted");
+  assert.deepEqual(entered, { merge: 0, payment: 0 }, "a build was entered");
+  for (const pattern of patterns) assert.match(message, pattern);
+  return message;
+};
+
+test("with no attestation at all the payment is refused before the owner is asked, naming the command that mints one", async () => {
+  const world = await attested(() => []);
+  const message = await refusedBeforeSignature(world, /no attestation/i, mint);
+  assert.ok(!message.includes("\n") || message.split("\n").length >= 1);
+});
+
+test("attestations of another identifier or another registry are no attestation for this wallet", async () => {
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - minute, {
+      index: 1,
+      identifier: new TextEncoder().encode(
+        "EAnotherIdentifierXXXXXXXXXXXXXXXXXXXXXXXXX",
+      ),
+    }),
+    attest(checkpoint, tip - minute, { index: 2, registry: "b8".repeat(32) }),
+  ]);
+  await refusedBeforeSignature(world, /no attestation/i, mint);
+});
+
+test("an attestation of the state before an advance is refused as another state, before the owner is asked", async () => {
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(keyedBy(checkpoint, stranger.publicKey), tip - minute),
+  ]);
+  await refusedBeforeSignature(world, /another state/i);
+});
+
+test("an attestation older than the window is refused naming its age and the window, and the minting command", async () => {
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - (window + 3) * minute),
+  ]);
+  await refusedBeforeSignature(
+    world,
+    new RegExp(`${window + 3} minutes old`),
+    new RegExp(`window is ${window} minutes`),
+    mint,
+  );
+});
+
+test("each reason is on its own line when attestations are refused for different reasons", async () => {
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - (window + 3) * minute, { index: 1 }),
+    attest(keyedBy(checkpoint, stranger.publicKey), tip - minute, { index: 2 }),
+  ]);
+  const message = await refusedBeforeSignature(world);
+  const lines = message.split("\n");
+  assert.ok(
+    lines.some((l) => /another state/i.test(l)),
+    message,
+  );
+  assert.ok(
+    lines.some((l) => /minutes old/.test(l)),
+    message,
+  );
+  assert.ok(lines.length >= 2, message);
+});
+
+const attestationsAmong = (hex: string, world: World): string[] => {
+  const held = new Set(
+    [...world.outputs.values()]
+      .filter((o) =>
+        o.assets.some((a) => a.policy === parameters.attestationPolicy),
+      )
+      .map(referenceOf),
+  );
+  const body = C.Transaction.from_hex(hex).body();
+  const refs = body.reference_inputs();
+  return Array.from({ length: refs?.len() ?? 0 }, (_, i) =>
+    referenceOf({ reference: inputRef(refs!.get(i)) } as ChainOutput),
+  ).filter((r) => held.has(r));
+};
+
+test("among stale attestations, attestations of other states and of other identifiers, the payment reads the freshest one the script accepts, and only that one", async () => {
+  let fresh: ChainOutput | undefined;
+  let older: ChainOutput | undefined;
+  const world = await attested(({ checkpoint, tip, attest }) => {
+    fresh = attest(checkpoint, tip - 2 * minute, { index: 5 });
+    older = attest(checkpoint, tip - 6 * minute, { index: 4 });
+    return [
+      attest(checkpoint, tip - (window + 3) * minute, { index: 1 }),
+      attest(keyedBy(checkpoint, stranger.publicKey), tip - minute, {
+        index: 2,
+      }),
+      attest(checkpoint, tip - minute, {
+        index: 3,
+        identifier: new TextEncoder().encode(
+          "EAnotherIdentifierXXXXXXXXXXXXXXXXXXXXXXXXX",
+        ),
+      }),
+      older,
+      fresh,
+    ];
+  });
+  const result = await pay(deps(world, approverBy(owner)), {
+    to: destination,
+    amount: 3_000_000n,
+  });
+  const payment = world.submitted.find(
+    (h) => transactionId(h) === result.transactionId,
+  )!;
+  assert.deepEqual(attestationsAmong(payment, world), [referenceOf(fresh!)]);
+  const body = C.Transaction.from_hex(payment).body();
+  assert.equal(body.mint(), undefined, "nothing is burnt");
+  const spends = Array.from({ length: body.inputs().len() }, (_, i) =>
+    referenceOf({ reference: inputRef(body.inputs().get(i)) } as ChainOutput),
+  );
+  assert.ok(
+    !spends.includes(referenceOf(fresh!)),
+    "the attestation is not spent",
+  );
+  assert.ok(!spends.includes(referenceOf(older!)));
+  // the payment was evaluated by the compiled script before it was handed over, and accepted
+  assert.ok(
+    world.evaluated.some(
+      (e) => e.evaluation.ok && attestationsAmong(e.hex, world).length === 1,
+    ),
+    "the script accepted a payment that reads the one attestation",
+  );
+});
+
+test("an attestation that ages out or is replaced while the owner is signing is refused before the payment is built", async () => {
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - minute, { index: 1 }),
+  ]);
+  const { entered, builders } = watched();
+  const approver: Approver = {
+    approve: async (text) => {
+      // the attestation is gone by the time the signature has come back
+      for (const [key, o] of [...world.outputs])
+        if (o.assets.some((a) => a.policy === parameters.attestationPolicy))
+          world.outputs.delete(key);
+      return owner.sign(text);
+    },
+  };
+  await assert.rejects(
+    pay(
+      { ...deps(world, approver), builders },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.match(error.message, /no attestation/i);
+      assert.match(error.message, mint);
+      return true;
+    },
+  );
+  assert.equal(
+    entered.payment,
+    0,
+    "the payment was built without an attestation",
+  );
+});
+
+// ------------------------------------------------------------------ the upper bound is the last instant the script accepts
+
+/** The transaction with its upper bound moved by a number of slots. */
+const withTtlMoved = (hex: string, slots: number): string => {
+  const tx = C.Transaction.from_hex(hex);
+  const body = C.TransactionBody.from_bytes(tx.body().to_bytes());
+  body.set_ttl(
+    C.BigNum.from_str(String(Number(body.ttl_bignum()!.to_str()) + slots)),
+  );
+  return C.Transaction.new(body, tx.witness_set()).to_hex();
+};
+
+test("the upper bound is the latest slot whose last valid instant is inside the window: the script accepts it, and refuses one slot more", async () => {
+  // the window ends exactly five slots after the tip, which is a boundary of the ledger's exclusive upper bound
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - window * minute + 5_000),
+  ]);
+  const tip = await world.chain.tip();
+  const facts = await factsOf(world);
+  const { spent, amount, text } = await spentOf(world);
+  const payment = buildPayment(
+    facts,
+    spent,
+    { to: destination, amount },
+    owner.sign(text),
+  ).hex;
+  const ttl = Number(
+    C.Transaction.from_hex(payment).body().ttl_bignum()!.to_str(),
+  );
+  assert.equal(
+    ttl,
+    tip.slot + 5,
+    "the upper bound is the slot the window ends at",
+  );
+  const accepted = await evaluate(world, payment);
+  assert.equal(accepted.ok, true, show(accepted));
+  refusedByValidator(await evaluate(world, withTtlMoved(payment, 1)));
+  assert.equal((await evaluate(world, withTtlMoved(payment, -1))).ok, true);
+});
+
+test("a merge reads no attestation and needs none", async () => {
+  const none = await attested(() => []);
+  const merged = buildMerge(await factsOf(none), walletOutputsOf(none));
+  const evaluation = await evaluate(none, merged.hex);
+  assert.equal(evaluation.ok, true, show(evaluation));
+  const body = C.Transaction.from_hex(merged.hex).body();
+  assert.equal(body.reference_inputs()?.len() ?? 0, 0, "a merge reads nothing");
+  // even where the world holds an attestation, the merge neither reads, spends nor burns it
+  const world = await worldOf();
+  const facts = await factsOf(world);
+  assert.ok(facts.attestation, "the world holds an attestation");
+  const withIt = C.Transaction.from_hex(
+    buildMerge(facts, walletOutputsOf(world)).hex,
+  ).body();
+  assert.equal(withIt.reference_inputs()?.len() ?? 0, 0);
+  assert.equal(withIt.mint(), undefined);
+});
+
+test("a wallet with several outputs and no attestation is refused before the merge, so nothing is submitted for a payment that cannot be made", async () => {
+  const world = await attested(() => []);
+  assert.ok(
+    walletOutputsOf(world).length > 1,
+    "the wallet needs a merge to pay",
+  );
+  await refusedBeforeSignature(world, /no attestation/i);
+});
+
+test("an attestation that goes out of its window while the merge confirms is refused before the owner is asked", async () => {
+  // valid for five more seconds at the start; the merge takes the chain past that
+  const world = await attested(({ checkpoint, tip, attest }) => [
+    attest(checkpoint, tip - window * minute + 5_000),
+  ]);
+  const start = await world.chain.tip();
+  assert.ok(walletOutputsOf(world).length > 1, "the wallet needs a merge");
+  let later = 0;
+  const realTip = world.chain.tip;
+  world.chain.tip = async () => ({
+    slot: start.slot + later,
+    timeMilliseconds: start.timeMilliseconds + later * 1000,
+  });
+  void realTip;
+  const realSubmit = world.chain.submit;
+  world.chain.submit = async (hex) => {
+    later = 30;
+    return realSubmit(hex);
+  };
+  const { entered, builders } = watched();
+  const shown: Uint8Array[] = [];
+  await assert.rejects(
+    pay(
+      { ...deps(world, approverBy(owner, shown)), builders },
+      { to: destination, amount: 3_000_000n },
+    ),
+    (error: Error) => {
+      assert.ok(error instanceof Refusal, error.message);
+      assert.match(error.message, /minutes old|no attestation/i);
+      assert.match(error.message, mint);
+      return true;
+    },
+  );
+  assert.equal(shown.length, 0, "the owner was asked to sign");
+  assert.equal(entered.payment, 0, "the payment was built");
+  assert.ok(entered.merge > 0, "the merge happened, so the control is real");
 });

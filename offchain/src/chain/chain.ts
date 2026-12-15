@@ -48,6 +48,8 @@ export interface Chain {
   outputsAt(address: string): Promise<ChainOutput[]>;
   /** The outputs that hold the asset: at most one for a non-fungible representative asset. */
   holdersOf(policy: string, name: string): Promise<ChainOutput[]>;
+  /** The outputs that hold any asset of the policy. */
+  holdersOfPolicy(policy: string): Promise<ChainOutput[]>;
   evaluate(transactionHex: string): Promise<Evaluation>;
   submit(transactionHex: string): Promise<string>;
   /** The number of confirmations of a transaction, zero while it is only known to the mempool or not at all. */

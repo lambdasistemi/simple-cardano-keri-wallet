@@ -5,15 +5,22 @@
 
 use aiken/builtin.{b_data, constr_data, i_data, list_data}
 use aiken/collection/list
-use aiken/interval
+use aiken/interval.{
+  Finite, Interval, IntervalBound, NegativeInfinity, PositiveInfinity,
+}
 use aiken/primitive/bytearray
 use cardano/address.{Address, Inline, Script, VerificationKey}
 use cardano/assets.{Value}
 use cardano/transaction.{
-  InlineDatum, Input, NoDatum, Output, OutputReference, Transaction, placeholder,
+  Datum, InlineDatum, Input, NoDatum, Output, OutputReference, Transaction,
+  placeholder,
 }
-use cardano_keri/consumer.{Token}
+use cardano_keri/consumer.{Token, registry_asset}
 use cardano_keri/consumer_identity_bytes as identity
+use cardano_keri/freshness.{
+  Attestation, PresentedAttestation, attestation_data, attestation_name,
+  live_position,
+}
 use sckw/parameters.{Parameters}
 use sckw/redeemer.{Merge, Redeemer, Signed}
 use sckw/vector_types.{TextVector}
@@ -100,6 +107,18 @@ pub fn live_datum(
   frozen: Bool,
   keys: Data,
 ) -> Data {
+  live_datum_at(identifier, 1, born, poisoned, frozen, keys)
+}
+
+/// A live checkpoint datum whose establishment event is at position `sn`.
+pub fn live_datum_at(
+  identifier: ByteArray,
+  sn: Int,
+  born: Int,
+  poisoned: Bool,
+  frozen: Bool,
+  keys: Data,
+) -> Data {
   constr(
     1,
     [
@@ -107,7 +126,7 @@ pub fn live_datum(
         0,
         [
           b_data(identifier),
-          i_data(1),
+          i_data(sn),
           i_data(1),
           flag(poisoned),
           flag(frozen),
@@ -196,6 +215,8 @@ pub type Scenario {
   references: List<Input>,
   outputs: List<Output>,
   lower_bound: Option<Int>,
+  /// The last instant the transaction is valid at, when it has one.
+  upper_bound: Option<Int>,
   redeemer: Redeemer,
 }
 
@@ -241,9 +262,16 @@ pub fn signed(v: TextVector) -> Scenario {
     parameters: parameters_for(v),
     own: v.spent,
     inputs: [input_of(v.spent, spent)],
-    references: [reference(0, good_checkpoint())],
+    references: [
+      reference(0, good_checkpoint()),
+      reference(
+        1,
+        attestation_output(parameters_for(v), good_facts(parameters_for(v))),
+      ),
+    ],
     outputs: list.concat(outputs, [lovelace_output(fee_payer(), 1_700_000)]),
     lower_bound: Some(now()),
+    upper_bound: Some(upper()),
     redeemer: Signed {
       signature: v.signature,
       payment_index: 0,
@@ -270,10 +298,7 @@ pub fn transaction(s: Scenario) -> Transaction {
     inputs: s.inputs,
     reference_inputs: s.references,
     outputs: s.outputs,
-    validity_range: when s.lower_bound is {
-      Some(t) -> interval.after(t)
-      None -> interval.everything
-    },
+    validity_range: validity(s.lower_bound, s.upper_bound),
   }
 }
 
@@ -303,6 +328,7 @@ pub fn merge(count: Int, each: Int) -> Scenario {
     references: [],
     outputs: [lovelace_output(wallet(), count * each)],
     lower_bound: None,
+    upper_bound: None,
     redeemer: Merge,
   }
 }
@@ -544,4 +570,157 @@ pub fn refused_references() -> List<(ByteArray, List<Input>)> {
       ],
     ),
   ]
+}
+
+// ------------------------------------------------------------------ attestations
+
+/// The validity range of a transaction: both bounds inclusive, an absent one unbounded.
+pub fn validity(lower: Option<Int>, upper: Option<Int>) -> Interval<Int> {
+  Interval {
+    lower_bound: when lower is {
+      Some(t) -> IntervalBound { bound_type: Finite(t), is_inclusive: True }
+      None -> IntervalBound { bound_type: NegativeInfinity, is_inclusive: True }
+    },
+    upper_bound: when upper is {
+      Some(t) -> IntervalBound { bound_type: Finite(t), is_inclusive: True }
+      None -> IntervalBound { bound_type: PositiveInfinity, is_inclusive: True }
+    },
+  }
+}
+
+pub const milliseconds_per_minute: Int = 60_000
+
+/// The instant the good attestation states: the first instant the good checkpoint counts.
+pub fn attested_at() -> Int {
+  now()
+}
+
+/// Where the good spends stop being valid: well inside the attestation's window, whatever window the vectors fix.
+pub fn upper() -> Int {
+  attested_at() + milliseconds_per_minute
+}
+
+/// The last instant the attestation counts for the window of the parameters.
+pub fn deadline(p: Parameters) -> Int {
+  attested_at() + p.attestation_window * milliseconds_per_minute
+}
+
+/// The registry's name, from the released derivation the consumer rule itself uses.
+pub fn registry_name(p: Parameters) -> ByteArray {
+  registry_asset(identity.hash, identity.code, parameters.context(p)).name
+}
+
+/// What an attestation of the checkpoint datum states, the checkpoint read by the release's own decoder: the
+/// registry's name, the identifier, the establishment event with its keys, and `attested_at`.
+pub fn facts_of(
+  p: Parameters,
+  checkpoint: Data,
+  at: Int,
+) -> PresentedAttestation {
+  expect Some(position) = live_position(checkpoint)
+  PresentedAttestation {
+    registry: registry_name(p),
+    aid: position.aid,
+    attestation: Attestation {
+      s: position.sn,
+      d: #"d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+      ee: position.sn,
+      k: position.k,
+      n: position.n,
+      attested_at: at,
+      count: 1,
+    },
+  }
+}
+
+/// The attestation of the good checkpoint, stated at `attested_at()`.
+pub fn good_facts(p: Parameters) -> PresentedAttestation {
+  facts_of(p, good_datum(), attested_at())
+}
+
+/// The output that holds the token named by `name` under the attestation policy of the parameters, with `datum`.
+pub fn token_output(p: Parameters, name: ByteArray, datum: Datum) -> Output {
+  Output {
+    address: Address {
+      payment_credential: VerificationKey(
+        #"66666666666666666666666666666666666666666666666666666666",
+      ),
+      stake_credential: None,
+    },
+    value: assets.from_lovelace(2_000_000)
+      |> assets.add(p.attestation_policy, name, 1),
+    datum,
+    reference_script: None,
+  }
+}
+
+/// The attestation of the facts as the release's minting makes it: the token named by the hash of the facts, held by
+/// an output whose inline datum is the facts.
+pub fn attestation_output(p: Parameters, facts: PresentedAttestation) -> Output {
+  token_output(p, attestation_name(facts), InlineDatum(attestation_data(facts)))
+}
+
+/// The same, as a reference input at position 1.
+pub fn attestation_reference(
+  p: Parameters,
+  facts: PresentedAttestation,
+) -> Input {
+  reference(1, attestation_output(p, facts))
+}
+
+/// The attestation of the checkpoint a case carries, built from the datum of its first reference, so that a refused
+/// checkpoint is refused by its own rule and not by a mismatch with an attestation of another state. A checkpoint whose
+/// datum has no position is beside the attestation of the wallet's good one.
+pub fn attestation_beside(p: Parameters, references: List<Input>) -> Input {
+  when list.head(references) is {
+    Some(first) ->
+      when first.output.datum is {
+        InlineDatum(datum) ->
+          when live_position(datum) is {
+            Some(_) ->
+              attestation_reference(p, facts_of(p, datum, attested_at()))
+            None -> attestation_reference(p, good_facts(p))
+          }
+        _ -> attestation_reference(p, good_facts(p))
+      }
+    None -> attestation_reference(p, good_facts(p))
+  }
+}
+
+/// The facts record with the field at `position` replaced: the datum of an output whose token is named for other facts.
+pub fn facts_with_field(
+  facts: PresentedAttestation,
+  position: Int,
+  replacement: Data,
+) -> Data {
+  let Pair(index, fields) = builtin.un_constr_data(attestation_data(facts))
+  constr_data(
+    index,
+    list.indexed_map(
+      fields,
+      fn(i, field) {
+        if i == position {
+          replacement
+        } else {
+          field
+        }
+      },
+    ),
+  )
+}
+
+/// The fields of the facts record, in the order the token name hashes them.
+pub const facts_fields: Int = 10
+
+/// The scenario with `extra` references after the checkpoint's, and no attestation beside them.
+pub fn without_attestation(s: Scenario) -> Scenario {
+  Scenario { ..s, references: [reference(0, good_checkpoint())] }
+}
+
+/// The scenario with the attestation output given as the second reference input.
+pub fn with_attestation_output(s: Scenario, output: Output) -> Scenario {
+  Scenario {
+    ..s,
+    references: [reference(0, good_checkpoint()), reference(1, output)],
+  }
 }

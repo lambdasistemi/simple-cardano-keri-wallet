@@ -12,6 +12,7 @@ use aiken/primitive/bytearray
 use cardano/address.{Script, VerificationKey}
 use cardano/assets.{Value}
 use cardano/transaction.{Input, NoDatum, Output, OutputReference, Transaction}
+use sckw/attestation.{attestation_accepts}
 use sckw/checkpoint_key.{checkpoint_key}
 use sckw/parameters.{Parameters}
 use sckw/redeemer.{Merge, Redeemer, Signed}
@@ -161,8 +162,12 @@ fn signed_with_time(
                       )
                     is {
                       None -> False
-                      Some(key) ->
-                        verify_ed25519_signature(key, text, signature)
+                      Some((key, checkpoint)) ->
+                        verify_ed25519_signature(key, text, signature) && attestation_accepts(
+                          parameters,
+                          checkpoint,
+                          transaction,
+                        )
                     }
                 },
               }
