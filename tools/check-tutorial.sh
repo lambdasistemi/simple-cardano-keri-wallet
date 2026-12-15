@@ -377,6 +377,12 @@ fi
 if [[ $selftest -eq 1 ]]; then
   # the check can fail: copies of the page with one mistake each must be refused, naming it
   controls=0
+  # the sckw version the controls mutate is the one the page states, which the check has just held to the built one: a release changes it, so no control names it
+  sv=$sckw_version
+  sv_re=$(sed -E 's/[][\.*^$+?(){}|/#]/\\&/g' <<<"$sv")
+  other_sv=$((${sv%%.*} + 1)).0.0 # a version the built sckw does not print
+  sckw_commit_part=${have_sckw#sckw }
+  sckw_commit_part=${sckw_commit_part#* }
   control() { # control NAME LINE NEEDLE [sed-expression-applied-to-the-page-instead-of-the-appended-line]
     local name=$1 line=$2 needle=$3 edit=${4:-} copy=$work/control-$1.md
     cp "$page" "$copy"
@@ -426,7 +432,7 @@ if [[ $selftest -eq 1 ]]; then
   control flag-of-another-attestation-command 'ckeri attestation mint --frobnicate' --frobnicate
   control flag-of-another-command 'sckw balance --amount 5' "has no flag --amount"
   control stale-ckeri-version '' "the page states 'ckeri 0.0.1'" 's/^ckeri 0\.8\.0.*$/ckeri 0.0.1/'
-  control stale-sckw-version '' "the page states 'sckw 0.1.0 (commit ea53f07)'" 's/^sckw 0\.2\.0 /sckw 0.1.0 /'
+  control stale-sckw-version '' "the page states 'sckw $other_sv $sckw_commit_part'" "s/^sckw $sv_re /sckw $other_sv /"
   if [[ $release =~ ^v[0-9] ]]; then
     control other-release '' "the page does not name the release $release" "s#${release//./\\.}#v0.0.1#"
     control release-with-a-suffix '' "the page does not name the release $release" "s#${release//./\\.}#${release}-rc.1#"
@@ -437,7 +443,7 @@ if [[ $selftest -eq 1 ]]; then
     control table-names-another-commit-for-singular '' "the version table names the commit" '/^\| `singular` /s#`[0-9a-f]{40}`#`0000000000000000000000000000000000000000`#'
     control table-names-another-singular-version '' "the version table names singular '1.1'" '/^\| `singular` /s#`singular` 1\.2#`singular` 1.1#'
     control table-names-another-ckeri-version '' "the version table names ckeri '0.7.0'" '/^\| `cardano-keri` /s#`ckeri` 0\.8\.0#`ckeri` 0.7.0#'
-    control table-names-another-sckw-version '' "the version table names sckw '0.1.0'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` 0\.2\.0#`sckw` 0.1.0#'
+    control table-names-another-sckw-version '' "the version table names sckw '$other_sv'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` '"$sv_re"'#`sckw` '"$other_sv"'#'
     control table-names-another-singular-tag '' "the version table names v1.1.0 for singular" '/^\| `singular` /s#`v1\.2\.0`#`v1.1.0`#'
     control table-names-another-wallet-reference '' "for the wallet" '/^\| `simple-cardano-keri-wallet` /s#`main`#`v9.9.9`#'
     control prose-names-another-singular-version '' "the page states singular 1.1.0" 's#^singular 1\.2\.0 #singular 1.1.0 #'
@@ -451,7 +457,7 @@ if [[ $selftest -eq 1 ]]; then
       control "table-tag-of-singular-with-$id" '' "the version table names v1.2.0${sfx} for singular" '/^\| `singular` /s#`v1\.2\.0`#`v1.2.0'"${sfx}"'`#'
       control "table-program-of-singular-with-$id" '' "the version table names singular '1.2${sfx}'" '/^\| `singular` /s#`singular` 1\.2 #`singular` 1.2'"${sfx}"' #'
       control "table-program-of-ckeri-with-$id" '' "the version table names ckeri '0.8.0${sfx}'" '/^\| `cardano-keri` /s#`ckeri` 0\.8\.0 #`ckeri` 0.8.0'"${sfx}"' #'
-      control "table-program-of-sckw-with-$id" '' "the version table names sckw '0.2.0${sfx}'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` 0\.2\.0 #`sckw` 0.2.0'"${sfx}"' #'
+      control "table-program-of-sckw-with-$id" '' "the version table names sckw '${sv}${sfx}'" '/^\| `simple-cardano-keri-wallet` /s#`sckw` '"$sv_re"' #`sckw` '"${sv}${sfx}"' #'
       control "quoted-singular-version-with-$id" '' "the page states singular 1.2.0${sfx}" 's#^singular 1\.2\.0 #singular 1.2.0'"${sfx}"' #'
       control "prose-ckeri-version-with-$id" '' "the page states ckeri 0.8.0${sfx}" 's#(Make a folder for everything)#ckeri 0.8.0'"${sfx}"' \1#'
       control "quoted-singular-commit-with-$id" '' "the page quotes the singular commit" 's#^(singular [0-9.]+ \(commit [0-9a-f]{40})\)#\1'"${sfx}"')#'
