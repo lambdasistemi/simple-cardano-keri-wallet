@@ -63,8 +63,10 @@ Download one of the three files from the [releases page](https://github.com/lamb
 | `sckw-VERSION-x86_64-linux.rpm`      | Fedora, RHEL and their kin   | `sudo dnf install ./sckw-VERSION-x86_64-linux.rpm` |
 | `sckw-VERSION-x86_64-linux.AppImage` | any distribution             | `chmod +x` the file and run it                     |
 
-The DEB and the RPM put the program and the libraries it needs under `/nix/store` and link `sckw` into `/bin`; nothing else on
-the machine changes and Nix itself is not installed.
+The DEB and the RPM put the program and the libraries it needs under `/opt/sckw`, writable by root alone, and link `sckw`
+into `/usr/bin`; nothing else on the machine changes and Nix itself is not installed. Remove the package with `sudo apt remove
+sckw` or `sudo dnf remove sckw`. On a machine that has Nix and the package of release 0.3.0 or earlier, the installation
+stops before it changes anything and prints the commands to run first.
 
 The AppImage is one file that carries the same store. To run, it needs unprivileged user namespaces, which a desktop
 distribution allows and a default container or a hardened kernel may not; where they are refused it prints `cannot unshare`,
