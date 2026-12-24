@@ -23,7 +23,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     dev-assets = {
-      url = "github:paolino/dev-assets/03598aca12f569acb7c21556806b16887272634b";
+      url = "github:paolino/dev-assets/4f1bd82c535b1f4d74c61ee83bad064d2f851e30";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.bundlers.follows = "bundlers";
     };
